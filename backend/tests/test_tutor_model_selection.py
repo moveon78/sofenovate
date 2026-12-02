@@ -89,7 +89,7 @@ def test_stream_heartbeat_keeps_slow_first_token_connection_alive():
     assert items[-1] == "回答"
 
 
-def test_tutor_endpoint_serializes_provider_failure_as_retryable_sse(monkeypatch):
+def test_tutor_endpoint_serializes_provider_failure_as_retryable_sse(monkeypatch, authenticated_client):
     import main
 
     class BrokenClient:
@@ -104,7 +104,7 @@ def test_tutor_endpoint_serializes_provider_failure_as_retryable_sse(monkeypatch
     monkeypatch.setattr(main, "retrieve_learning_context", no_context)
     monkeypatch.setattr(main, "add_workflow_log", lambda *args, **kwargs: None)
 
-    response = TestClient(main.app).post(
+    response = authenticated_client.post(
         "/api/tutor/stream",
         json={"question": "测试", "processing_model": "lite"},
     )
@@ -115,7 +115,7 @@ def test_tutor_endpoint_serializes_provider_failure_as_retryable_sse(monkeypatch
     assert "data: [DONE]" in response.text
 
 
-def test_tutor_hybrid_reports_the_actual_routed_model(monkeypatch):
+def test_tutor_hybrid_reports_the_actual_routed_model(monkeypatch, authenticated_client):
     import main
 
     calls = []
@@ -145,7 +145,7 @@ def test_tutor_hybrid_reports_the_actual_routed_model(monkeypatch):
 
     monkeypatch.setattr(main, "get_ai_client", client_for)
 
-    response = TestClient(main.app).post(
+    response = authenticated_client.post(
         "/api/tutor/stream",
         json={"question": "请证明这个结论", "processing_model": "hybrid"},
     )

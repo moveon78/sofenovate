@@ -440,6 +440,19 @@ def build_extended_question_bank():
     }
 
 
+def certify_seed_questions(db, expected):
+    """Only identical built-in exercises can become public when opening a legacy copy."""
+    fields = ("title","content","question_type","difficulty","subject","options","correct_answer","explanation")
+    signatures = {tuple(getattr(q,k) for k in fields) for q in expected}
+    for row in db.query(Question).filter(Question.owner_user_id.is_(None), Question.is_public_seed.is_(False),
+                                         Question.source_document_id.is_(None), Question.question_bank_id.is_(None)):
+        if (row.type_config or row.answer_config or row.source_topic or row.source_key or row.ai_generated
+            or tuple(getattr(row,k) for k in fields) not in signatures):
+            continue
+        row.is_public_seed = True
+    db.commit()
+
+
 def ensure_extended_question_bank(db):
     """Top up every question category with at least 100 generated extension questions."""
     added = 0
@@ -456,6 +469,7 @@ def ensure_extended_question_bank(db):
             added += len(missing)
     if added:
         db.commit()
+    certify_seed_questions(db, [q for group in question_bank.values() for q in group])
     return added
 
 

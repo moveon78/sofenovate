@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import json
 import math
 import re
@@ -74,6 +75,14 @@ def map_spark_error(
             "Xfyun Spark is temporarily unavailable; retry later.", code=code
         )
     return XfyunAPIError(f"Xfyun Spark request failed (code={code}).", code=code)
+
+
+def account_usage(payload, provider, model):
+    usage = TokenUsage.from_xfyun(payload.get("usage"))
+    logging.getLogger("uvicorn.error").info(
+        "model_call provider=%s model=%s prompt_tokens=%d completion_tokens=%d",
+        provider, model, usage.prompt_tokens, usage.completion_tokens)
+    return usage
 
 
 class XfyunSparkClient:
@@ -429,7 +438,7 @@ class XfyunSparkClient:
             "max_tokens": min(max(1, int(max_tokens)), self.max_output_tokens),
         }
         if self.model_id != "lite":
-            body["thinking"] = {"type": thinking}
+            body["thinking"] = {"type": "disabled" if self.model_id == "deepseek" and thinking == "auto" else thinking}
         if response_format:
             body["response_format"] = response_format
 
@@ -450,7 +459,7 @@ class XfyunSparkClient:
             raise XfyunAPIError("Xfyun Spark returned no completion message.") from exc
         return CompletionResult(
             content=str(message.get("content") or ""),
-            usage=TokenUsage.from_xfyun(payload.get("usage")),
+            usage=account_usage(payload,self.provider_name,self.request_model),
             sid=payload.get("sid") or payload.get("id"),
         )
 
@@ -587,7 +596,7 @@ class XfyunSparkClient:
             raise XfyunTransientError("Xfyun Spark returned invalid structured output.")
         return StructuredResult(
             data=data,
-            usage=TokenUsage.from_xfyun(payload.get("usage")),
+            usage=account_usage(payload,self.provider_name,self.request_model),
             sid=payload.get("sid") or payload.get("id"),
         )
 
@@ -637,7 +646,8 @@ class XfyunSparkClient:
             ),
         }
         if self.model_id != "lite":
-            body["thinking"] = {"type": str(kwargs.get("thinking", "disabled"))}
+            mode = str(kwargs.get("thinking", "disabled"))
+            body["thinking"] = {"type": "disabled" if self.model_id == "deepseek" and mode == "auto" else mode}
         await self._acquire_slot()
         try:
             for attempt in range(len(self.retry_delays) + 1):

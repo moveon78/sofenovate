@@ -3,11 +3,12 @@
     :is="tag"
     class="math-text"
     :class="{ 'math-text--block': block }"
-    v-html="html"
+    v-html="DOMPurify.sanitize(html)"
   />
 </template>
 
 <script setup>
+import DOMPurify from 'dompurify'
 import { computed } from 'vue'
 import 'katex/dist/katex.min.css'
 import { renderMathText } from '../../utils/mathText.mjs'

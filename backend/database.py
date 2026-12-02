@@ -6,7 +6,9 @@ from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, relationship
 from datetime import datetime
 
-SQLALCHEMY_DATABASE_URL = "sqlite:///./learning_platform.db"
+import os
+
+SQLALCHEMY_DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///./learning_platform.db")
 
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
@@ -59,6 +61,7 @@ class Question(Base):
     ai_generated = Column(Boolean, default=False, index=True)
     source_topic = Column(String, nullable=True)
     source_document_id = Column(Integer, ForeignKey("knowledge_documents.id"), nullable=True, index=True)
+    is_public_seed = Column(Boolean, nullable=False, default=False, server_default="0")
     owner_user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
     source_key = Column(String, nullable=True, index=True)
     options = Column(Text)  # JSON string for options
@@ -227,6 +230,10 @@ def init_db():
 
 def _run_lightweight_migrations():
     inspector = inspect(engine)
+    if "questions" in inspector.get_table_names():
+        if "is_public_seed" not in {col["name"] for col in inspector.get_columns("questions")}:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE questions ADD COLUMN is_public_seed BOOLEAN NOT NULL DEFAULT 0"))
     if "users" in inspector.get_table_names():
         user_columns = {column["name"] for column in inspector.get_columns("users")}
         with engine.begin() as connection:

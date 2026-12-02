@@ -42,7 +42,10 @@ def api():
 
     app.dependency_overrides[get_db] = override_get_db
     try:
-        yield TestClient(app), db, user, other
+        from conftest import login_fixture
+        client = TestClient(app)
+        login_fixture(client, db, user.id)
+        yield client, db, user, other
     finally:
         app.dependency_overrides.pop(get_db, None)
         db.close()
@@ -162,7 +165,7 @@ def test_available_subjects_merge_system_sources_and_only_this_users_paths(api):
     add_path(db, other.id, "数学", "他人的数学", updated_at=now + timedelta(hours=1))
     add_path(db, other.id, "化学", "他人的化学", updated_at=now)
     db.add(Question(
-        title="系统物理题",
+        title="系统物理题", is_public_seed=True,
         content="题目",
         question_type="single_choice",
         difficulty="easy",
@@ -204,6 +207,7 @@ def test_available_subjects_do_not_leak_other_users_private_sources(api):
             difficulty="easy",
             subject=subject,
             owner_user_id=owner_user_id,
+            is_public_seed=owner_user_id is None,
             options="[]",
             correct_answer="A",
             explanation="",
@@ -309,7 +313,7 @@ def test_get_without_paths_returns_null_context_and_missing_user_is_404(api):
     assert response.json()["active_path_id"] is None
     assert response.json()["current_path"] is None
     assert response.json()["paths"] == []
-    assert missing.status_code == 404
+    assert missing.status_code == 403
 
 
 def test_patch_body_is_strict(api):

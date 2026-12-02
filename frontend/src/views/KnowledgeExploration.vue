@@ -60,7 +60,7 @@
             <div class="avatar">{{ message.role === 'assistant' ? 'AI' : '我' }}</div>
             <div class="message-body">
               <div class="bubble" @mouseup="captureSelectedBranch(message, index)">
-                <div class="markdown-body" v-html="renderMarkdown(message.content)"></div>
+                <div class="markdown-body" v-html="DOMPurify.sanitize(renderMarkdown(message.content))"></div>
                 <div v-if="message.citations?.length" class="citations">
                   <span v-for="citation in message.citations" :key="citation.chunk_id || citation.title">{{ citation.title }}</span>
                 </div>
@@ -97,6 +97,7 @@
 </template>
 
 <script setup>
+import DOMPurify from 'dompurify'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'

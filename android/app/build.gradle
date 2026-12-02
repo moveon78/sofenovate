@@ -1,0 +1,20 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'org.study.course'
+    compileSdk 36
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    defaultConfig {
+        applicationId 'org.study.course'
+        minSdk 28
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        manifestPlaceholders = [penAuth: providers.environmentVariable('OPPO_PEN_AUTH_CODE').getOrElse('')]
+    }
+}
+
+dependencies {
+    implementation 'com.oplus.ocs:ipe_sdk:1.0.4'
+    implementation 'androidx.core:core:1.9.0'
+}

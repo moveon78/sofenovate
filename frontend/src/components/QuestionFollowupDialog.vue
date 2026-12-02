@@ -19,7 +19,7 @@
         <div v-for="(msg, index) in messages" :key="index" class="message-row" :class="msg.role">
           <div class="avatar">{{ msg.role === 'assistant' ? 'AI' : '我' }}</div>
           <div class="bubble" @mouseup="captureSelectedText(msg.content, index)">
-            <div v-html="renderMarkdown(msg.content)"></div>
+            <div v-html="DOMPurify.sanitize(renderMarkdown(msg.content))"></div>
             <div v-if="msg.citations?.length" class="citation-strip">
               <strong>引用资料</strong>
               <span
@@ -69,6 +69,7 @@
 </template>
 
 <script setup>
+import DOMPurify from 'dompurify'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'

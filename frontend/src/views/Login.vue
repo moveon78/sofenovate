@@ -189,7 +189,7 @@ const handleLogin = async () => {
     const res = await api.login(loginForm.value)
     localStorage.setItem('user', JSON.stringify(res.user))
     ElMessage.success('登录成功')
-    const dest = await resolvePostAuthDestination(res.user.id)
+    const dest = route.query.redirect === '/study' ? '/study' : await resolvePostAuthDestination(res.user.id)
     router.push(dest)
   } catch (error) {
     console.error(error)
@@ -220,7 +220,7 @@ const handleRegister = async () => {
     } catch {}
 
     ElMessage.success('注册成功，开始设置学习计划')
-    router.push('/setup')
+    router.push(route.query.redirect === '/study' ? '/study' : '/setup')
   } catch (error) {
     console.error(error)
   } finally {

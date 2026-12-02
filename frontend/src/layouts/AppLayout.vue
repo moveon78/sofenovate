@@ -587,7 +587,9 @@ function onThemeChange() {
   ElMessage.success({ message: '主题已切换', duration: 1400, showClose: false })
 }
 
-const logout = () => {
+const logout = async () => {
+  const result = await fetch("/api/logout", { method: "POST" })
+  if (!result.ok && result.status !== 401) { ElMessage.error("退出失败，请重试"); return }
   closeDropdown()
   resetContext()
   localStorage.removeItem('user')

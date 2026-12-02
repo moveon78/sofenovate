@@ -81,7 +81,7 @@
                 </div>
               </div>
               <div v-if="mindMapExpanded && mermaidSvg" class="mermaid-shell mindmap-canvas">
-                <div class="mermaid-svg" :style="{ zoom: mindMapZoom }" v-html="mermaidSvg"></div>
+                <div class="mermaid-svg" :style="{ zoom: mindMapZoom }" v-html="DOMPurify.sanitize(mermaidSvg)"></div>
               </div>
               <div v-else-if="mindMapExpanded && mindMapOutline.length" class="mindmap-outline" aria-label="知识结构大纲">
                 <div v-for="(node, index) in mindMapOutline" :key="`${node.label}-${index}`" :style="{ paddingLeft: `${node.level * 22}px` }">
@@ -93,7 +93,7 @@
             </div>
 
             <div v-else-if="resource.resource_type === 'code_example' && fullContent" class="code-render">
-              <div class="markdown-body" v-html="renderMarkdown(fullContent)"></div>
+              <div class="markdown-body" v-html="DOMPurify.sanitize(renderMarkdown(fullContent))"></div>
               <aside v-if="codeGuideVisible" class="code-guide">
                 <strong>运行说明</strong>
                 <p>将示例保存为对应语言的源文件后，在本地运行。请先阅读代码中的输入、输出和异常处理说明，再替换示例数据进行练习。</p>
@@ -133,7 +133,7 @@
                   </p>
                 </article>
               </div>
-              <div v-else class="markdown-body" v-html="renderMarkdown(fullContent)"></div>
+              <div v-else class="markdown-body" v-html="DOMPurify.sanitize(renderMarkdown(fullContent))"></div>
             </div>
 
             <div v-else-if="resource.resource_type === 'animation_script' && fullContent" class="animation-render">
@@ -147,9 +147,9 @@
               <article v-if="animationSteps.length" class="animation-step">
                 <span>步骤 {{ animationIndex + 1 }} / {{ animationSteps.length }}</span>
                 <h3>{{ animationSteps[animationIndex].title }}</h3>
-                <div class="markdown-body" v-html="renderMarkdown(animationSteps[animationIndex].content)"></div>
+                <div class="markdown-body" v-html="DOMPurify.sanitize(renderMarkdown(animationSteps[animationIndex].content))"></div>
               </article>
-              <div v-else class="markdown-body" v-html="renderMarkdown(normalizeAnimationContent(fullContent))"></div>
+              <div v-else class="markdown-body" v-html="DOMPurify.sanitize(renderMarkdown(normalizeAnimationContent(fullContent)))"></div>
               <div v-if="animationSteps.length" class="animation-controls">
                 <button type="button" class="btn-primary" @click="startAnimationDemo">开始演示</button>
                 <button type="button" class="btn-secondary" :disabled="animationIndex === 0" @click="previousAnimationStep">上一步</button>
@@ -170,7 +170,7 @@
               <div class="presentation-controls"><button type="button" class="btn-secondary" :disabled="presentationIndex === 0" @click="presentationIndex--">上一页</button><button type="button" class="btn-secondary" :disabled="presentationIndex >= presentationSlides.length - 1" @click="presentationIndex++">下一页</button></div>
             </div>
 
-            <div v-else-if="fullContent" class="markdown-body" v-html="renderMarkdown(fullContent)"></div>
+            <div v-else-if="fullContent" class="markdown-body" v-html="DOMPurify.sanitize(renderMarkdown(fullContent))"></div>
             <el-empty v-else description="暂无内容" :image-size="56" />
           </div>
         </el-tab-pane>
@@ -231,6 +231,7 @@
 </template>
 
 <script setup>
+import DOMPurify from 'dompurify'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'

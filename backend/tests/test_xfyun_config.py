@@ -106,8 +106,8 @@ def test_flash_does_not_implicitly_reuse_x2_password_without_opt_in(monkeypatch)
     assert settings.is_model_configured("hybrid") is False
 
 
-def test_status_endpoint_never_returns_credentials():
-    response = TestClient(app).get("/api/integrations/xfyun/status")
+def test_status_endpoint_never_returns_credentials(authenticated_client):
+    response = authenticated_client.get("/api/integrations/xfyun/status")
 
     assert response.status_code == 200
     assert set(response.json()) == {

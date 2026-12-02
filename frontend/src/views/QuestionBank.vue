@@ -228,7 +228,7 @@
           获取 AI 详细讲解
         </el-button>
 
-        <div v-if="aiExplanation" class="ai-note text-block markdown-body" v-html="renderMarkdown(aiExplanation)">
+        <div v-if="aiExplanation" class="ai-note text-block markdown-body" v-html="DOMPurify.sanitize(renderMarkdown(aiExplanation))">
         </div>
 
         <div v-if="aiExplanation" class="followup-entry">
@@ -303,6 +303,7 @@
 </template>
 
 <script setup>
+import DOMPurify from 'dompurify'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'

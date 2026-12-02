@@ -1,22 +1,23 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import Landing from '../views/Landing.vue'
-import Login from '../views/Login.vue'
-import Setup from '../views/Setup.vue'
-import Home from '../views/Home.vue'
-import Practice from '../views/Practice.vue'
-import ProfileChat from '../views/ProfileChat.vue'
-import AITutor from '../views/AITutor.vue'
-import ResourceHub from '../views/ResourceHub.vue'
-import PracticeCenter from '../views/PracticeCenter.vue'
-import ReviewSession from '../views/ReviewSession.vue'
-import LearningHub from '../views/LearningHub.vue'
-import KnowledgeGraph from '../views/KnowledgeGraph.vue'
-import KnowledgeExploration from '../views/KnowledgeExploration.vue'
-import ResourceManager from '../views/ResourceManager.vue'
-import LearningAnalytics from '../views/LearningAnalytics.vue'
+const Landing = () => import('../views/Landing.vue')
+const Login = () => import('../views/Login.vue')
+const Setup = () => import('../views/Setup.vue')
+const Home = () => import('../views/Home.vue')
+const Practice = () => import('../views/Practice.vue')
+const ProfileChat = () => import('../views/ProfileChat.vue')
+const AITutor = () => import('../views/AITutor.vue')
+const ResourceHub = () => import('../views/ResourceHub.vue')
+const PracticeCenter = () => import('../views/PracticeCenter.vue')
+const ReviewSession = () => import('../views/ReviewSession.vue')
+const LearningHub = () => import('../views/LearningHub.vue')
+const KnowledgeGraph = () => import('../views/KnowledgeGraph.vue')
+const KnowledgeExploration = () => import('../views/KnowledgeExploration.vue')
+const ResourceManager = () => import('../views/ResourceManager.vue')
+const LearningAnalytics = () => import('../views/LearningAnalytics.vue')
 import { isSetupComplete } from '../config/onboarding'
 
 const routes = [
+  { path: '/study', component: () => import('../views/StudyDesk.vue'), meta: { requiresAuth: true, bare: true, title: '课程手记' } },
   { path: '/', name: 'Landing', component: Landing, meta: { public: true, title: '智能学习' } },
   { path: '/login', name: 'Login', component: Login, meta: { public: true, title: '登录' } },
   {

@@ -182,7 +182,7 @@
 
             <div v-if="msg.role === 'assistant'" class="assistant-message-content">
               <div class="msg-bubble" :class="{ streaming: msg.streaming }">
-                <div v-html="renderContent(msg.content)"></div>
+                <div v-html="DOMPurify.sanitize(renderContent(msg.content))"></div>
                 <div v-if="msg.citations?.length" class="citation-strip">
                   <strong>引用资料</strong>
                   <span
@@ -204,7 +204,7 @@
               </div>
             </div>
             <div v-else class="msg-bubble" :class="{ streaming: msg.streaming }">
-              <div v-html="renderContent(msg.content)"></div>
+              <div v-html="DOMPurify.sanitize(renderContent(msg.content))"></div>
               <div v-if="msg.citations?.length" class="citation-strip">
                 <strong>引用资料</strong>
                 <span
@@ -306,6 +306,7 @@
 </template>
 
 <script setup>
+import DOMPurify from 'dompurify'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'

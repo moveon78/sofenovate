@@ -241,6 +241,10 @@ api.interceptors.response.use(
   response => response.data,
   error => {
     const status = error.response?.status
+    if (status === 401 && !['/login', '/register'].includes(error.config?.url)) {
+      localStorage.removeItem('user')
+      if (location.pathname !== '/login') location.assign('/login')
+    }
     const rawDetail = error.response?.data?.detail
     const detailText = typeof rawDetail === 'string' ? rawDetail : ''
     let friendlyMessage = detailText || '请求失败'

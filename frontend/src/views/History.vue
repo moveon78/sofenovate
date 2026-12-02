@@ -92,7 +92,7 @@
         </div>
 
         <div class="analysis-box text-block">
-          <div class="markdown-body" v-html="renderMarkdown(currentRecord.ai_analysis || '暂无 AI 分析')"></div>
+          <div class="markdown-body" v-html="DOMPurify.sanitize(renderMarkdown(currentRecord.ai_analysis || '暂无 AI 分析'))"></div>
         </div>
         <el-button type="primary" class="full-button" @click="openFollowup(currentRecord)">
           继续追问这道题
@@ -116,6 +116,7 @@
 </template>
 
 <script setup>
+import DOMPurify from 'dompurify'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { marked } from 'marked'

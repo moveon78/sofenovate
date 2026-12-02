@@ -157,7 +157,7 @@
               <span v-if="msg.role === 'assistant'">AI</span>
               <span v-else>我</span>
             </div>
-            <div class="msg-bubble" v-html="renderMarkdown(msg.content)"></div>
+            <div class="msg-bubble" v-html="DOMPurify.sanitize(renderMarkdown(msg.content))"></div>
           </div>
 
           <div v-if="loading" class="chat-msg assistant">
@@ -229,7 +229,7 @@
       <div class="portrait-dialog-intro"><span>一次只回答一个问题</span><h3>第 {{ dialogueTurns + 1 }} 轮画像对话</h3><p>对话进度会保存；你也可以随时修改或确认任意维度。</p></div>
       <div class="chat-card portrait-chat-drawer">
         <div class="chat-messages" ref="msgContainer" @scroll="handleProfileScroll">
-          <div v-for="(msg, i) in messages" :key="i" class="chat-msg" :class="msg.role"><div class="msg-avatar"><span v-if="msg.role === 'assistant'">AI</span><span v-else>我</span></div><div class="msg-bubble" v-html="renderMarkdown(msg.content)"></div></div>
+          <div v-for="(msg, i) in messages" :key="i" class="chat-msg" :class="msg.role"><div class="msg-avatar"><span v-if="msg.role === 'assistant'">AI</span><span v-else>我</span></div><div class="msg-bubble" v-html="DOMPurify.sanitize(renderMarkdown(msg.content))"></div></div>
           <div v-if="loading" class="chat-msg assistant"><div class="msg-avatar"><span>AI</span></div><div class="msg-bubble typing"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div></div>
         </div>
         <button v-if="!followLatest" type="button" class="latest-message-button" @click="scrollToLatest">回到最新</button>
@@ -241,6 +241,7 @@
 </template>
 
 <script setup>
+import DOMPurify from 'dompurify'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { marked } from 'marked'

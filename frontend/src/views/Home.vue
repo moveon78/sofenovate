@@ -1,5 +1,6 @@
 <template>
   <div class="home" :class="{ 'bits-ready': bitsReady }">
+    <router-link class="block" style="display:block;padding:1rem" to="/study">打开课程手记 · 采集、练习与复习 →</router-link>
     <!-- Empty: no path -->
     <section v-if="!loading && !currentPath" class="block empty-hero">
       <div class="empty-copy">

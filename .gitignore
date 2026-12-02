@@ -54,3 +54,17 @@ output/
 backend/uploads/
 .migration-backups/
 merge-migration-report*.json
+
+*.db-*
+*.sqlite-*
+*.sqlite3-*
+logs/
+backups/
+uploads/
+*.pem
+*.key
+*.jks
+*.keystore
+local.properties
+.gradle/
+build/

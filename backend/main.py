@@ -1,6 +1,8 @@
-from fastapi import FastAPI, BackgroundTasks, Depends, HTTPException, status, UploadFile, File, Form
+from session_auth import AuthSession, COOKIE, actor, authenticate, digest, sign_in
+from fastapi import Request, Response, FastAPI, BackgroundTasks, Depends, HTTPException, status, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy import case, func, or_
 from passlib.context import CryptContext
@@ -34,7 +36,7 @@ from database import (
 )
 from knowledge.repository import PENDING_SUBJECT
 from knowledge.subject_categories import SubjectCategoryRegistry
-from question_bank_seed import ensure_extended_question_bank, backfill_question_categories, infer_question_category
+from question_bank_seed import certify_seed_questions, ensure_extended_question_bank, backfill_question_categories, infer_question_category
 from schemas import (
     UserCreate, UserLogin, UserResponse, LearningContextUpdate,
     QuestionCreate, QuestionResponse, QuestionWithAnswer,
@@ -219,19 +221,21 @@ async def generate_mastery_lecture(
     except Exception:
         return fixed_mastery_lecture(topic, subject, remedial=remedial)
 
-app = FastAPI(title="智能刷题学习平台 - 多智能体版")
+app = FastAPI(dependencies=[Depends(authenticate)], title="智能刷题学习平台 - 多智能体版")
+from study import router as study_router
+app.include_router(study_router)
 app.include_router(integration_router)
 app.include_router(knowledge_router)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+pwd_context = CryptContext(schemes=["pbkdf2_sha256", "bcrypt"], deprecated="auto")
 safety_checker = SafetyAgent()
 
 FALLBACK_RECOMMENDATION_LIBRARY = {
@@ -1877,458 +1881,459 @@ async def startup_event():
     init_db()
     db = next(get_db())
     invalidate_survey_assessments(db)
+    sample_questions = [
+        # ==================== Python（15题）====================
+        Question(
+            title="Python基础：列表操作",
+            content="以下哪个方法可以在列表末尾添加元素？",
+            question_type="single_choice", difficulty="easy", subject="Python",
+            options=json.dumps(["A. insert()", "B. append()", "C. extend()", "D. add()"]),
+            correct_answer="B", explanation="append()方法用于在列表末尾添加单个元素"
+        ),
+        Question(
+            title="Python：字典遍历",
+            content="以下哪种方式可以同时获取字典的键和值？",
+            question_type="single_choice", difficulty="easy", subject="Python",
+            options=json.dumps(["A. for k in d:", "B. for v in d.values():", "C. for k,v in d.items():", "D. for k,v in d.keys():"]),
+            correct_answer="C", explanation="dict.items()返回键值对的元组迭代器"
+        ),
+        Question(
+            title="Python：装饰器",
+            content="关于Python装饰器，下列说法正确的是？",
+            question_type="single_choice", difficulty="hard", subject="Python",
+            options=json.dumps(["A. 装饰器只能接收一个参数", "B. 装饰器本质上是一个返回函数的高阶函数", "C. 装饰器不能嵌套使用", "D. 装饰器只能用于类的方法"]),
+            correct_answer="B", explanation="装饰器是接受函数作为参数并返回新函数的高阶函数，支持嵌套和带参"
+        ),
+        Question(
+            title="Python：生成器与yield",
+            content="yield关键字在Python中的作用是什么？",
+            question_type="single_choice", difficulty="medium", subject="Python",
+            options=json.dumps(["A. 终止函数执行", "B. 返回一个生成器对象", "C. 定义匿名函数", "D. 抛出异常"]),
+            correct_answer="B", explanation="yield将普通函数变为生成器函数，每次调用next()时从yield处恢复"
+        ),
+        Question(
+            title="Python：GIL锁",
+            content="什么是GIL（全局解释器锁）？",
+            question_type="single_choice", difficulty="hard", subject="Python",
+            options=json.dumps(["A. 用于保护数据库连接的锁", "B. 同一时刻只允许一个线程执行Python字节码的互斥锁", "C. 文件读写时的排他锁", "D. 网络请求的并发控制"]),
+            correct_answer="B", explanation="GIL是CPython解释器的机制，使得同一时刻只有一个线程能执行Python字节码，多线程无法利用多核CPU进行CPU密集型计算"
+        ),
+        Question(
+            title="Python：异常处理",
+            content="try-except-finally中finally块一定会执行吗？",
+            question_type="single_choice", difficulty="medium", subject="Python",
+            options=json.dumps(["A. 是的，除非程序被强制终止", "B. 只有发生异常时才执行", "C. 只有没发生异常时才执行", "D. 永远不会执行"]),
+            correct_answer="A", explanation="finally块无论是否发生异常都会执行，除非进程被kill或系统崩溃"
+        ),
+        Question(
+            title="Python：列表推导式",
+            content="[x*2 for x in range(5) if x%2==0] 的结果是什么？",
+            question_type="single_choice", difficulty="easy", subject="Python",
+            options=json.dumps(["A. [0,2,4,6,8]", "B. [0,4,8]", "C. [1,3,5,7,9]", "D. [2,4,6,8]"]),
+            correct_answer="B", explanation="range(5)产生[0,1,2,3,4]，过滤偶数后为[0,2,4]，乘2得[0,4,8]"
+        ),
+        Question(
+            title="Python：深拷贝vs浅拷贝",
+            content="copy.deepcopy()和copy.copy()的主要区别是什么？",
+            question_type="single_choice", difficulty="medium", subject="Python",
+            options=json.dumps(["A. 没有区别", "B. deepcopy递归复制所有嵌套对象，copy只复制顶层引用", "C. copy更快但功能相同", "D. deepcopy只能用于基本类型"]),
+            correct_answer="B", explanation="浅拷贝只复制容器本身，内部元素仍是引用；深拷贝递归创建所有对象的独立副本"
+        ),
+        Question(
+            title="Python：__init__ vs __new__",
+            content="__new__和__init__的区别是什么？",
+            question_type="single_choice", difficulty="hard", subject="Python",
+            options=json.dumps(["A. 完全相同", "B. __new__负责创建实例并返回，__init__负责初始化已创建的实例", "C. __init__先于__new__执行", "D. __new__只能用于元类"]),
+            correct_answer="B", explanation="__new__是构造方法，负责分配内存和返回实例；__init__是初始化方法，在实例创建后设置属性"
+        ),
+        Question(
+            title="Python：lambda表达式",
+            content="lambda x,y: x+y 这个表达式的返回类型是什么？",
+            question_type="fill_blank", difficulty="easy", subject="Python",
+            options=None, correct_answer="function", explanation="lambda表达式返回的是一个函数对象"
+        ),
+        Question(
+            title="Python：类变量vs实例变量",
+            content="类变量和实例变量的主要区别是？",
+            question_type="multiple_choice", difficulty="medium", subject="Python",
+            options=json.dumps(["A. 类变量所有实例共享", "B. 实例变量每个实例独立", "C. 类变量通过self定义", "D. 实例变量修改不影响其他实例"]),
+            correct_answer="ABD", explanation="类变量属于类本身，所有实例共享同一个值；实例变量属于各实例独立。类变量不在__init__中通过self定义"
+        ),
+        Question(
+            title="Python：上下文管理器",
+            content="实现上下文管理器需要定义哪两个特殊方法？",
+            question_type="fill_blank", difficulty="medium", subject="Python",
+            options=None, correct_answer="__enter__和__exit__", explanation="with语句会先调用__enter__获取资源，离开时自动调用__exit__释放资源"
+        ),
+        Question(
+            title="Python：切片操作",
+            content="s='Python', s[::-1]的结果是？",
+            question_type="fill_blank", difficulty="easy", subject="Python",
+            options=None, correct_answer="nohtyP", explanation="步长为-1表示反转序列"
+        ),
+        Question(
+            title="Python：集合运算",
+            content="{1,2,3} & {2,3,4}的结果是？",
+            question_type="fill_blank", difficulty="easy", subject="Python",
+            options=None, correct_answer="{2,3}", explanation="&运算符对集合求交集"
+        ),
+        Question(
+            title="Python：闭包",
+            content="关于闭包(closure)，以下说法正确的是？",
+            question_type="single_choice", difficulty="hard", subject="Python",
+            options=json.dumps(["A. 闭包只能包含一个外部变量", "B. 闭包是指引用了外部作用域变量的内部函数", "C. 闭包中的变量不能被修改", "D. Python不支持闭包"]),
+            correct_answer="B", explanation="闭包是一个函数对象，它记住了其定义时所处作用域中的环境变量"
+        ),
+
+        # ==================== 数学（12题）====================
+        Question(
+            title="数学：二次方程",
+            content="求解方程 x² - 5x + 6 = 0 的解",
+            question_type="single_choice", difficulty="medium", subject="数学",
+            options=json.dumps(["A. x=1或x=6", "B. x=2或x=3", "C. x=-2或x=-3", "D. x=1或x=5"]),
+            correct_answer="B", explanation="使用因式分解：(x-2)(x-3)=0，所以x=2或x=3"
+        ),
+        Question(
+            title="数学：三角函数",
+            content="sin(30°)的值等于多少？",
+            question_type="single_choice", difficulty="easy", subject="数学",
+            options=json.dumps(["A. √2/2", "B. 1/2", "C. √3/2", "D. 1"]),
+            correct_answer="B", explanation="30°角的正弦值为1/2"
+        ),
+        Question(
+            title="数学：导数计算",
+            content="f(x) = x³ + 2x² - x + 1，则f'(x) = ?",
+            question_type="single_choice", difficulty="medium", subject="数学",
+            options=json.dumps(["A. 3x² + 4x - 1", "B. 3x² + 2x - 1", "C. x³ + 4x - 1", "D. 3x³ + 4x² - x"]),
+            correct_answer="A", explanation="根据幂次法则求导：d/dx(x^n)=nx^(n-1)，所以f'(x)=3x²+4x-1"
+        ),
+        Question(
+            title="数学：概率论",
+            content="掷一枚均匀硬币3次，恰好出现2次正面的概率是多少？",
+            question_type="single_choice", difficulty="medium", subject="数学",
+            options=json.dumps(["A. 1/8", "B. 3/8", "C. 1/2", "D. 3/4"]),
+            correct_answer="B", explanation="C(3,2)×(1/2)³ = 3 × 1/8 = 3/8"
+        ),
+        Question(
+            title="数学：矩阵运算",
+            content="若A是3×2矩阵，B是2×4矩阵，则AB的维度是？",
+            question_type="single_choice", difficulty="easy", subject="数学",
+            options=json.dumps(["A. 2×3", "B. 3×4", "C. 4×3", "D. 无法相乘"]),
+            correct_answer="B", explanation="矩阵乘法规则：m×n 与 n×p 相乘结果为 m×p，即3×4"
+        ),
+        Question(
+            title="数学：极限",
+            content="lim(x→0) sin(x)/x 的值是？",
+            question_type="fill_blank", difficulty="medium", subject="数学",
+            options=None, correct_answer="1", explanation="这是重要极限之一，当x趋近于0时sin(x)/x→1"
+        ),
+        Question(
+            title="数学：等差数列",
+            content="等差数列首项a₁=2，公差d=3，第10项a₁₀=?",
+            question_type="fill_blank", difficulty="easy", subject="数学",
+            options=None, correct_answer="29", explanation="通项公式 aₙ=a₁+(n-1)d=2+(10-1)×3=29"
+        ),
+        Question(
+            title="数学：积分",
+            content="∫(2x+1)dx 在区间[0,1]上的定积分值是？",
+            question_type="single_choice", difficulty="medium", subject="数学",
+            options=json.dumps(["A. 1", "B. 2", "C. 3", "D. 4"]),
+            correct_answer="B", explanation="原函数F(x)=x²+x，定积分=F(1)-F(0)=(1+1)-(0+0)=2"
+        ),
+        Question(
+            title="数学：向量点积",
+            content="向量a=(1,2,3)与b=(4,-1,0)的点积a·b=?",
+            question_type="fill_blank", difficulty="easy", subject="数学",
+            options=None, correct_answer="2", explanation="点积公式：a·b=1×4+2×(-1)+3×0=4-2+0=2"
+        ),
+        Question(
+            title="数学：排列组合",
+            content="从5个人中选3人组成小组，有多少种选法？",
+            question_type="single_choice", difficulty="easy", subject="数学",
+            options=json.dumps(["A. 60", "B. 20", "C. 10", "D. 120"]),
+            correct_answer="C", explanation="组合数 C(5,3)=5!/(3!×2!)=120/(6×2)=10"
+        ),
+        Question(
+            title="数学：对数运算",
+            content="log₂(8) + log₃(27) = ?",
+            question_type="fill_blank", difficulty="easy", subject="数学",
+            options=None, correct_answer="6", explanation="log₂(8)=3（因为2³=8），log₃(27)=3（因为3³=27），所以3+3=6"
+        ),
+        Question(
+            title="数学：复数",
+            content="(2+3i)(1-2i)的实部是多少？（i为虚数单位）",
+            question_type="fill_blank", difficulty="medium", subject="数学",
+            options=None, correct_answer="8", explanation="(2+3i)(1-2i)=2-4i+3i-6i²=2-i+6=8-i，实部为8"
+        ),
+
+        # ==================== 英语（10题）====================
+        Question(
+            title="英语：时态选择",
+            content="I ___ to the park yesterday.",
+            question_type="single_choice", difficulty="easy", subject="英语",
+            options=json.dumps(["A. go", "B. goes", "C. went", "D. going"]),
+            correct_answer="C", explanation="yesterday表示过去时间，应使用过去式went"
+        ),
+        Question(
+            title="英语：虚拟语气",
+            content="If I ___ you, I would accept the offer.",
+            question_type="single_choice", difficulty="medium", subject="英语",
+            options=json.dumps(["A. am", "B. was", "C. were", "D. be"]),
+            correct_answer="C", explanation="虚拟语气中if从句表示与现在事实相反时，be动词统一用were"
+        ),
+        Question(
+            title="英语：定语从句",
+            content="The man ___ car was stolen called the police.",
+            question_type="single_choice", difficulty="medium", subject="英语",
+            options=json.dumps(["A. who", "B. whom", "C. whose", "D. which"]),
+            correct_answer="C", explanation="whose表示所属关系，相当于the man's"
+        ),
+        Question(
+            title="英语：非谓语动词",
+            content="___ from the top of the hill, the city looks beautiful.",
+            question_type="single_choice", difficulty="medium", subject="英语",
+            options=json.dumps(["A. See", "B. Seeing", "C. Seen", "D. To see"]),
+            correct_answer="C", explanation="city与see之间是被动关系，且位于句首作状语，用过去分词Seen"
+        ),
+        Question(
+            title="英语：介词搭配",
+            content="She is good ___ playing the piano.",
+            question_type="fill_blank", difficulty="easy", subject="英语",
+            options=None, correct_answer="at", explanation="be good at doing sth. 擅长做某事"
+        ),
+        Question(
+            title="英语：冠词用法",
+            content="___ United Nations was founded in 1945.",
+            question_type="single_choice", difficulty="easy", subject="英语",
+            options=json.dumps(["A. A", "B. An", "C. The", "D. /"]),
+            correct_answer="C", explanation="专有名词前通常加the，如the UN, the USA"
+        ),
+        Question(
+            title="英语：倒装句",
+            content="Only when he arrived ___ that she had left.",
+            question_type="single_choice", difficulty="hard", subject="英语",
+            options=json.dumps(["A. he realized", "B. did he realize", "C. he did realize", "D. realizes he"]),
+            correct_answer="B", explanation="Only+状语置于句首时主句需要部分倒装，助动词did提前"
+        ),
+        Question(
+            title="英语：词汇辨析",
+            content="The company has ___ a new policy to reduce carbon emissions.",
+            question_type="single_choice", difficulty="medium", subject="英语",
+            options=json.dumps(["A. adapted", "B. adopted", "C. adepted", "D. addicted"]),
+            correct_answer="B", explanation="adopted意为\"采纳、采用\"；adapted意为\"适应\"；addicted意为\"上瘾的\""
+        ),
+        Question(
+            title="英语：名词性从句",
+            content="___ he will come is still uncertain.",
+            question_type="single_choice", difficulty="medium", subject="英语",
+            options=json.dumps(["A. That", "B. What", "C. Which", "D. If"]),
+            correct_answer="A", explanation="that引导的主语从句，that不充当成分但不能省略"
+        ),
+        Question(
+            title="英语：情态动词",
+            content="You ___ have finished the work already; you started only an hour ago!",
+            question_type="single_choice", difficulty="hard", subject="英语",
+            options=json.dumps(["A. mustn't", "B. shouldn't", "C. can't", "D. needn't"]),
+            correct_answer="C", explanation="can't have done表示对过去的否定推测，意为\"不可能已经做完\""
+        ),
+
+        # ==================== 物理（10题）====================
+        Question(
+            title="物理：牛顿第二定律",
+            content="一个质量为2kg的物体受到10N的力，其加速度是多少？",
+            question_type="fill_blank", difficulty="medium", subject="物理",
+            options=None, correct_answer="5m/s²", explanation="根据F=ma，a=F/m=10/2=5m/s²"
+        ),
+        Question(
+            title="物理：动能定理",
+            content="一个2kg物体速度从4m/s增加到8m/s，动能变化量是多少焦耳？",
+            question_type="single_choice", difficulty="medium", subject="物理",
+            options=json.dumps(["A. 16J", "B. 24J", "C. 48J", "D. 64J"]),
+            correct_answer="C", explanation="ΔEk = ½mv₂² - ½mv₁² = ½×2×64 - ½×2×16 = 64-16=48J"
+        ),
+        Question(
+            title="物理：电磁感应",
+            content="法拉第电磁感应定律的核心内容是什么？",
+            question_type="single_choice", difficulty="hard", subject="物理",
+            options=json.dumps(["A. 感应电流方向由楞次定律决定", "B. 感应电动势大小与磁通量变化率成正比", "C. 通电导线周围存在磁场", "D. 电荷间的作用力与距离平方成反比"]),
+            correct_answer="B", explanation="法拉第电磁感应定律：ε=-dΦ/dt，感应电动势与磁通量变化率成正比"
+        ),
+        Question(
+            title="物理：光的干涉",
+            content="双缝干涉实验中，相邻亮条纹间距公式是？",
+            question_type="fill_blank", difficulty="hard", subject="物理",
+            options=None, correct_answer="Δx=Lλ/d", explanation="其中L为缝到屏距离，λ为波长，d为双缝间距"
+        ),
+        Question(
+            title="物理：热力学第一定律",
+            content="热力学第一定律的表达式 ΔU = Q + W 中，W代表什么？",
+            question_type="single_choice", difficulty="medium", subject="物理",
+            options=json.dumps(["A. 系统对外做功", "B. 外界对系统做功", "C. 功率", "D. 内能变化"]),
+            correct_answer="B", explanation="在此约定下，Q为系统吸热，W为外界对系统做功，两者均使内能增加"
+        ),
+        Question(
+            title="物理：简谐运动",
+            content="弹簧振子的周期T与什么因素有关？",
+            question_type="multiple_choice", difficulty="medium", subject="物理",
+            options=json.dumps(["A. 振幅", "B. 弹簧劲度系数k", "C. 振子质量m", "D. 初始位置"]),
+            correct_answer="BC", explanation="T=2π√(m/k)，仅取决于质量和劲度系数，与振幅无关（等时性）"
+        ),
+        Question(
+            title="物理：理想气体状态方程",
+            content="PV=nRT中R的理想气体常数值约为？",
+            question_type="fill_blank", difficulty="easy", subject="物理",
+            options=None, correct_answer="8.31 J/(mol·K)", explanation="R≈8.314 J/(mol·K) 或 0.082 L·atm/(mol·K)"
+        ),
+        Question(
+            title="物理：相对论",
+            content="狭义相对论的质能方程E=mc²中c的含义是？",
+            question_type="single_choice", difficulty="hard", subject="物理",
+            options=json.dumps(["A. 声速", "B. 光速", "C. 引力常数", "D. 电荷量"]),
+            correct_answer="B", explanation="c是真空中的光速，约3×10⁸ m/s"
+        ),
+        Question(
+            title="物理：电路分析",
+            content="三个10Ω电阻并联后的总电阻是？",
+            question_type="fill_blank", difficulty="easy", subject="物理",
+            options=None, correct_answer="10/3 Ω 或约3.33Ω", explanation="并联电阻公式：1/R总=1/R1+1/R2+1/R3=3/10，R总=10/3Ω"
+        ),
+        Question(
+            title="物理：动量守恒",
+            content="一个静止的物体爆炸成两块，质量比为1:2，速度之比为？",
+            question_type="single_choice", difficulty="medium", subject="物理",
+            options=json.dumps(["A. 1:2", "B. 2:1", "C. 1:1", "D. 4:1"]),
+            correct_answer="B", explanation="动量守恒：m₁v₁+m₂v₂=0 → m₁v₁=-m₂v₂ → |v₁/v₂|=m₂/m₁=2:1"
+        ),
+
+        # ==================== 化学（10题）====================
+        Question(
+            title="化学：元素周期表",
+            content="氧元素的化学符号是什么？",
+            question_type="fill_blank", difficulty="easy", subject="化学",
+            options=None, correct_answer="O", explanation="氧元素的化学符号是O"
+        ),
+        Question(
+            title="化学：氧化还原反应",
+            content="在反应 2Na + Cl₂ → 2NaCl 中，Cl₂的作用是什么？",
+            question_type="single_choice", difficulty="medium", subject="化学",
+            options=json.dumps(["A. 还原剂", "B. 氧化剂", "C. 催化剂", "D. 溶剂"]),
+            correct_answer="B", explanation="Cl₂中Cl的化合价从0降到-1，得到电子被还原，故Cl₂是氧化剂"
+        ),
+        Question(
+            title="化学：摩尔概念",
+            content="1摩尔水(H₂O)约含多少个分子？",
+            question_type="fill_blank", difficulty="easy", subject="化学",
+            options=None, correct_answer="6.02×10²³", explanation="阿伏伽德罗常数 NA ≈ 6.02×10²³ mol⁻¹"
+        ),
+        Question(
+            title="化学：pH值",
+            content="pH=3的溶液中H⁺浓度是pH=5溶液的多少倍？",
+            question_type="single_choice", difficulty="medium", subject="化学",
+            options=json.dumps(["A. 2倍", "B. 10倍", "C. 100倍", "D. 1000倍"]),
+            correct_answer="C", explanation="pH每降低1个单位，H⁺浓度增大10倍。pH差2，浓度差100倍"
+        ),
+        Question(
+            title="化学：有机化学命名",
+            content="CH₃CH₂CH₃的系统命名是？",
+            question_type="fill_blank", difficulty="easy", subject="化学",
+            options=None, correct_answer="丙烷", explanation="3个碳原子的烷烃称为丙烷(propane)"
+        ),
+        Question(
+            title="化学：化学平衡",
+            content="勒夏特列原理的核心思想是什么？",
+            question_type="single_choice", difficulty="medium", subject="化学",
+            options=json.dumps(["A. 平衡永远不变", "B. 平衡会向减弱外界改变的方向移动", "C. 反应速率始终相等", "D. 催化剂改变平衡位置"]),
+            correct_answer="B", explanation="改变条件时，平衡向抵消该改变的方向移动"
+        ),
+        Question(
+            title="化学：离子方程式",
+            content="HCl与NaOH中和反应的离子方程式是？",
+            question_type="fill_blank", difficulty="easy", subject="化学",
+            options=None, correct_answer="H⁺ + OH⁻ = H₂O", explanation="强酸强碱中和的本质是H⁺与OH⁻结合生成水"
+        ),
+        Question(
+            title="化学：电化学",
+            content="原电池中电子流动的方向是？",
+            question_type="single_choice", difficulty="medium", subject="化学",
+            options=json.dumps(["A. 从负极经外电路到正极", "B. 从正极经外电路到负极", "C. 通过电解质溶液", "D. 不流动"]),
+            correct_answer="A", explanation="负极失电子，电子经外电路流向正极（得电子）"
+        ),
+        Question(
+            title="化学：同分异构体",
+            content="丁醇(C₄H₉OH)的同分异构体共有几种？",
+            question_type="single_choice", difficulty="hard", subject="化学",
+            options=json.dumps(["A. 2种", "B. 4种", "C. 6种", "D. 8种"]),
+            correct_answer="B", explanation="丁基有4种异构体(-nBu, -iso-Bu, -sec-Bu, -tert-Bu)，每种对应一种丁醇"
+        ),
+        Question(
+            title="化学：配位化合物",
+            content="[Cu(NH₃)₄]SO₄中中心离子的配位数是？",
+            question_type="fill_blank", difficulty="hard", subject="化学",
+            options=None, correct_answer="4", explanation="Cu²⁺与4个NH₃配位形成配位数为4的配位络合物"
+        ),
+
+        # ==================== 数据结构与算法（8题）====================
+        Question(
+            title="数据结构：二叉树遍历",
+            content="前序遍历结果是ABC，中序遍历结果是BAC的二叉树形态是？",
+            question_type="single_choice", difficulty="medium", subject="数据结构",
+            options=json.dumps(["A. 根节点只有左孩子", "B. 根节点只有右孩子", "C. 根节点有两个孩子", "D. 不存在这样的树"]),
+            correct_answer="B", explanation="前序根-左-右=ABC，中序左-根-右=BAC，说明A是根，B在A左边，C在A右边"
+        ),
+        Question(
+            title="算法：时间复杂度",
+            content="快速排序的平均时间复杂度是？",
+            question_type="single_choice", difficulty="easy", subject="数据结构",
+            options=json.dumps(["A. O(n)", "B. O(n log n)", "C. O(n²)", "D. O(log n)"]),
+            correct_answer="B", explanation="快排平均O(n log n)，最坏O(n²)"
+        ),
+        Question(
+            title="数据结构：哈希表",
+            content="解决哈希冲突的开链法（链地址法）的时间复杂度最坏情况是？",
+            question_type="single_choice", difficulty="medium", subject="数据结构",
+            options=json.dumps(["A. O(1)", "B. O(log n)", "C. O(n)", "D. O(n²)"]),
+            correct_answer="C", explanation="最坏情况下所有元素冲突到同一个桶，退化为链表查找O(n)"
+        ),
+        Question(
+            title="算法：动态规划",
+            content="斐波那契数列第n项用动态规划的空间优化解法空间复杂度是？",
+            question_type="single_choice", difficulty="medium", subject="数据结构",
+            options=json.dumps(["A. O(1)", "B. O(n)", "C. O(log n)", "D. O(n²)"]),
+            correct_answer="A", explanation="只需保存前两项即可，滚动数组优化后空间复杂度为O(1)"
+        ),
+        Question(
+            title="数据结构：图论",
+            content="有V个顶点E条边的无向图中，邻接矩阵存储需要的空间是？",
+            question_type="single_choice", difficulty="easy", subject="数据结构",
+            options=json.dumps(["A. O(V+E)", "B. O(V²)", "C. O(E)", "D. O(V×E)"]),
+            correct_answer="B", explanation="邻接矩阵是V×V的二维数组，空间复杂度O(V²)"
+        ),
+        Question(
+            title="算法：排序稳定性",
+            content="以下哪个排序算法是稳定的？",
+            question_type="multiple_choice", difficulty="medium", subject="数据结构",
+            options=json.dumps(["A. 快速排序", "B. 归并排序", "C. 堆排序", "D. 插入排序"]),
+            correct_answer="BD", explanation="归并排序和插入排序是稳定排序；快速排序和堆排序不稳定"
+        ),
+        Question(
+            title="数据结构：栈的应用",
+            content="表达式求值中，操作符栈的作用不包括？",
+            question_type="single_choice", difficulty="easy", subject="数据结构",
+            options=json.dumps(["A. 保存待处理的操作符", "B. 处理优先级关系", "C. 存储中间结果", "D. 存储操作数"]),
+            correct_answer="D", explanation="操作符栈只处理操作符，操作数另外用操作数栈存储"
+        ),
+        Question(
+            title="算法：贪心算法",
+            content=" Huffman编码使用的策略是？",
+            question_type="single_choice", difficulty="medium", subject="数据结构",
+            options=json.dumps(["A. 分治法", "B. 贪心算法", "C. 回溯法", "D. 动态规划"]),
+            correct_answer="B", explanation="Huffman编码每次合并频率最小的两个节点，是典型的贪心策略"
+        )
+    ]
     if db.query(Question).count() == 0:
-        sample_questions = [
-            # ==================== Python（15题）====================
-            Question(
-                title="Python基础：列表操作",
-                content="以下哪个方法可以在列表末尾添加元素？",
-                question_type="single_choice", difficulty="easy", subject="Python",
-                options=json.dumps(["A. insert()", "B. append()", "C. extend()", "D. add()"]),
-                correct_answer="B", explanation="append()方法用于在列表末尾添加单个元素"
-            ),
-            Question(
-                title="Python：字典遍历",
-                content="以下哪种方式可以同时获取字典的键和值？",
-                question_type="single_choice", difficulty="easy", subject="Python",
-                options=json.dumps(["A. for k in d:", "B. for v in d.values():", "C. for k,v in d.items():", "D. for k,v in d.keys():"]),
-                correct_answer="C", explanation="dict.items()返回键值对的元组迭代器"
-            ),
-            Question(
-                title="Python：装饰器",
-                content="关于Python装饰器，下列说法正确的是？",
-                question_type="single_choice", difficulty="hard", subject="Python",
-                options=json.dumps(["A. 装饰器只能接收一个参数", "B. 装饰器本质上是一个返回函数的高阶函数", "C. 装饰器不能嵌套使用", "D. 装饰器只能用于类的方法"]),
-                correct_answer="B", explanation="装饰器是接受函数作为参数并返回新函数的高阶函数，支持嵌套和带参"
-            ),
-            Question(
-                title="Python：生成器与yield",
-                content="yield关键字在Python中的作用是什么？",
-                question_type="single_choice", difficulty="medium", subject="Python",
-                options=json.dumps(["A. 终止函数执行", "B. 返回一个生成器对象", "C. 定义匿名函数", "D. 抛出异常"]),
-                correct_answer="B", explanation="yield将普通函数变为生成器函数，每次调用next()时从yield处恢复"
-            ),
-            Question(
-                title="Python：GIL锁",
-                content="什么是GIL（全局解释器锁）？",
-                question_type="single_choice", difficulty="hard", subject="Python",
-                options=json.dumps(["A. 用于保护数据库连接的锁", "B. 同一时刻只允许一个线程执行Python字节码的互斥锁", "C. 文件读写时的排他锁", "D. 网络请求的并发控制"]),
-                correct_answer="B", explanation="GIL是CPython解释器的机制，使得同一时刻只有一个线程能执行Python字节码，多线程无法利用多核CPU进行CPU密集型计算"
-            ),
-            Question(
-                title="Python：异常处理",
-                content="try-except-finally中finally块一定会执行吗？",
-                question_type="single_choice", difficulty="medium", subject="Python",
-                options=json.dumps(["A. 是的，除非程序被强制终止", "B. 只有发生异常时才执行", "C. 只有没发生异常时才执行", "D. 永远不会执行"]),
-                correct_answer="A", explanation="finally块无论是否发生异常都会执行，除非进程被kill或系统崩溃"
-            ),
-            Question(
-                title="Python：列表推导式",
-                content="[x*2 for x in range(5) if x%2==0] 的结果是什么？",
-                question_type="single_choice", difficulty="easy", subject="Python",
-                options=json.dumps(["A. [0,2,4,6,8]", "B. [0,4,8]", "C. [1,3,5,7,9]", "D. [2,4,6,8]"]),
-                correct_answer="B", explanation="range(5)产生[0,1,2,3,4]，过滤偶数后为[0,2,4]，乘2得[0,4,8]"
-            ),
-            Question(
-                title="Python：深拷贝vs浅拷贝",
-                content="copy.deepcopy()和copy.copy()的主要区别是什么？",
-                question_type="single_choice", difficulty="medium", subject="Python",
-                options=json.dumps(["A. 没有区别", "B. deepcopy递归复制所有嵌套对象，copy只复制顶层引用", "C. copy更快但功能相同", "D. deepcopy只能用于基本类型"]),
-                correct_answer="B", explanation="浅拷贝只复制容器本身，内部元素仍是引用；深拷贝递归创建所有对象的独立副本"
-            ),
-            Question(
-                title="Python：__init__ vs __new__",
-                content="__new__和__init__的区别是什么？",
-                question_type="single_choice", difficulty="hard", subject="Python",
-                options=json.dumps(["A. 完全相同", "B. __new__负责创建实例并返回，__init__负责初始化已创建的实例", "C. __init__先于__new__执行", "D. __new__只能用于元类"]),
-                correct_answer="B", explanation="__new__是构造方法，负责分配内存和返回实例；__init__是初始化方法，在实例创建后设置属性"
-            ),
-            Question(
-                title="Python：lambda表达式",
-                content="lambda x,y: x+y 这个表达式的返回类型是什么？",
-                question_type="fill_blank", difficulty="easy", subject="Python",
-                options=None, correct_answer="function", explanation="lambda表达式返回的是一个函数对象"
-            ),
-            Question(
-                title="Python：类变量vs实例变量",
-                content="类变量和实例变量的主要区别是？",
-                question_type="multiple_choice", difficulty="medium", subject="Python",
-                options=json.dumps(["A. 类变量所有实例共享", "B. 实例变量每个实例独立", "C. 类变量通过self定义", "D. 实例变量修改不影响其他实例"]),
-                correct_answer="ABD", explanation="类变量属于类本身，所有实例共享同一个值；实例变量属于各实例独立。类变量不在__init__中通过self定义"
-            ),
-            Question(
-                title="Python：上下文管理器",
-                content="实现上下文管理器需要定义哪两个特殊方法？",
-                question_type="fill_blank", difficulty="medium", subject="Python",
-                options=None, correct_answer="__enter__和__exit__", explanation="with语句会先调用__enter__获取资源，离开时自动调用__exit__释放资源"
-            ),
-            Question(
-                title="Python：切片操作",
-                content="s='Python', s[::-1]的结果是？",
-                question_type="fill_blank", difficulty="easy", subject="Python",
-                options=None, correct_answer="nohtyP", explanation="步长为-1表示反转序列"
-            ),
-            Question(
-                title="Python：集合运算",
-                content="{1,2,3} & {2,3,4}的结果是？",
-                question_type="fill_blank", difficulty="easy", subject="Python",
-                options=None, correct_answer="{2,3}", explanation="&运算符对集合求交集"
-            ),
-            Question(
-                title="Python：闭包",
-                content="关于闭包(closure)，以下说法正确的是？",
-                question_type="single_choice", difficulty="hard", subject="Python",
-                options=json.dumps(["A. 闭包只能包含一个外部变量", "B. 闭包是指引用了外部作用域变量的内部函数", "C. 闭包中的变量不能被修改", "D. Python不支持闭包"]),
-                correct_answer="B", explanation="闭包是一个函数对象，它记住了其定义时所处作用域中的环境变量"
-            ),
-
-            # ==================== 数学（12题）====================
-            Question(
-                title="数学：二次方程",
-                content="求解方程 x² - 5x + 6 = 0 的解",
-                question_type="single_choice", difficulty="medium", subject="数学",
-                options=json.dumps(["A. x=1或x=6", "B. x=2或x=3", "C. x=-2或x=-3", "D. x=1或x=5"]),
-                correct_answer="B", explanation="使用因式分解：(x-2)(x-3)=0，所以x=2或x=3"
-            ),
-            Question(
-                title="数学：三角函数",
-                content="sin(30°)的值等于多少？",
-                question_type="single_choice", difficulty="easy", subject="数学",
-                options=json.dumps(["A. √2/2", "B. 1/2", "C. √3/2", "D. 1"]),
-                correct_answer="B", explanation="30°角的正弦值为1/2"
-            ),
-            Question(
-                title="数学：导数计算",
-                content="f(x) = x³ + 2x² - x + 1，则f'(x) = ?",
-                question_type="single_choice", difficulty="medium", subject="数学",
-                options=json.dumps(["A. 3x² + 4x - 1", "B. 3x² + 2x - 1", "C. x³ + 4x - 1", "D. 3x³ + 4x² - x"]),
-                correct_answer="A", explanation="根据幂次法则求导：d/dx(x^n)=nx^(n-1)，所以f'(x)=3x²+4x-1"
-            ),
-            Question(
-                title="数学：概率论",
-                content="掷一枚均匀硬币3次，恰好出现2次正面的概率是多少？",
-                question_type="single_choice", difficulty="medium", subject="数学",
-                options=json.dumps(["A. 1/8", "B. 3/8", "C. 1/2", "D. 3/4"]),
-                correct_answer="B", explanation="C(3,2)×(1/2)³ = 3 × 1/8 = 3/8"
-            ),
-            Question(
-                title="数学：矩阵运算",
-                content="若A是3×2矩阵，B是2×4矩阵，则AB的维度是？",
-                question_type="single_choice", difficulty="easy", subject="数学",
-                options=json.dumps(["A. 2×3", "B. 3×4", "C. 4×3", "D. 无法相乘"]),
-                correct_answer="B", explanation="矩阵乘法规则：m×n 与 n×p 相乘结果为 m×p，即3×4"
-            ),
-            Question(
-                title="数学：极限",
-                content="lim(x→0) sin(x)/x 的值是？",
-                question_type="fill_blank", difficulty="medium", subject="数学",
-                options=None, correct_answer="1", explanation="这是重要极限之一，当x趋近于0时sin(x)/x→1"
-            ),
-            Question(
-                title="数学：等差数列",
-                content="等差数列首项a₁=2，公差d=3，第10项a₁₀=?",
-                question_type="fill_blank", difficulty="easy", subject="数学",
-                options=None, correct_answer="29", explanation="通项公式 aₙ=a₁+(n-1)d=2+(10-1)×3=29"
-            ),
-            Question(
-                title="数学：积分",
-                content="∫(2x+1)dx 在区间[0,1]上的定积分值是？",
-                question_type="single_choice", difficulty="medium", subject="数学",
-                options=json.dumps(["A. 1", "B. 2", "C. 3", "D. 4"]),
-                correct_answer="B", explanation="原函数F(x)=x²+x，定积分=F(1)-F(0)=(1+1)-(0+0)=2"
-            ),
-            Question(
-                title="数学：向量点积",
-                content="向量a=(1,2,3)与b=(4,-1,0)的点积a·b=?",
-                question_type="fill_blank", difficulty="easy", subject="数学",
-                options=None, correct_answer="2", explanation="点积公式：a·b=1×4+2×(-1)+3×0=4-2+0=2"
-            ),
-            Question(
-                title="数学：排列组合",
-                content="从5个人中选3人组成小组，有多少种选法？",
-                question_type="single_choice", difficulty="easy", subject="数学",
-                options=json.dumps(["A. 60", "B. 20", "C. 10", "D. 120"]),
-                correct_answer="C", explanation="组合数 C(5,3)=5!/(3!×2!)=120/(6×2)=10"
-            ),
-            Question(
-                title="数学：对数运算",
-                content="log₂(8) + log₃(27) = ?",
-                question_type="fill_blank", difficulty="easy", subject="数学",
-                options=None, correct_answer="6", explanation="log₂(8)=3（因为2³=8），log₃(27)=3（因为3³=27），所以3+3=6"
-            ),
-            Question(
-                title="数学：复数",
-                content="(2+3i)(1-2i)的实部是多少？（i为虚数单位）",
-                question_type="fill_blank", difficulty="medium", subject="数学",
-                options=None, correct_answer="8", explanation="(2+3i)(1-2i)=2-4i+3i-6i²=2-i+6=8-i，实部为8"
-            ),
-
-            # ==================== 英语（10题）====================
-            Question(
-                title="英语：时态选择",
-                content="I ___ to the park yesterday.",
-                question_type="single_choice", difficulty="easy", subject="英语",
-                options=json.dumps(["A. go", "B. goes", "C. went", "D. going"]),
-                correct_answer="C", explanation="yesterday表示过去时间，应使用过去式went"
-            ),
-            Question(
-                title="英语：虚拟语气",
-                content="If I ___ you, I would accept the offer.",
-                question_type="single_choice", difficulty="medium", subject="英语",
-                options=json.dumps(["A. am", "B. was", "C. were", "D. be"]),
-                correct_answer="C", explanation="虚拟语气中if从句表示与现在事实相反时，be动词统一用were"
-            ),
-            Question(
-                title="英语：定语从句",
-                content="The man ___ car was stolen called the police.",
-                question_type="single_choice", difficulty="medium", subject="英语",
-                options=json.dumps(["A. who", "B. whom", "C. whose", "D. which"]),
-                correct_answer="C", explanation="whose表示所属关系，相当于the man's"
-            ),
-            Question(
-                title="英语：非谓语动词",
-                content="___ from the top of the hill, the city looks beautiful.",
-                question_type="single_choice", difficulty="medium", subject="英语",
-                options=json.dumps(["A. See", "B. Seeing", "C. Seen", "D. To see"]),
-                correct_answer="C", explanation="city与see之间是被动关系，且位于句首作状语，用过去分词Seen"
-            ),
-            Question(
-                title="英语：介词搭配",
-                content="She is good ___ playing the piano.",
-                question_type="fill_blank", difficulty="easy", subject="英语",
-                options=None, correct_answer="at", explanation="be good at doing sth. 擅长做某事"
-            ),
-            Question(
-                title="英语：冠词用法",
-                content="___ United Nations was founded in 1945.",
-                question_type="single_choice", difficulty="easy", subject="英语",
-                options=json.dumps(["A. A", "B. An", "C. The", "D. /"]),
-                correct_answer="C", explanation="专有名词前通常加the，如the UN, the USA"
-            ),
-            Question(
-                title="英语：倒装句",
-                content="Only when he arrived ___ that she had left.",
-                question_type="single_choice", difficulty="hard", subject="英语",
-                options=json.dumps(["A. he realized", "B. did he realize", "C. he did realize", "D. realizes he"]),
-                correct_answer="B", explanation="Only+状语置于句首时主句需要部分倒装，助动词did提前"
-            ),
-            Question(
-                title="英语：词汇辨析",
-                content="The company has ___ a new policy to reduce carbon emissions.",
-                question_type="single_choice", difficulty="medium", subject="英语",
-                options=json.dumps(["A. adapted", "B. adopted", "C. adepted", "D. addicted"]),
-                correct_answer="B", explanation="adopted意为\"采纳、采用\"；adapted意为\"适应\"；addicted意为\"上瘾的\""
-            ),
-            Question(
-                title="英语：名词性从句",
-                content="___ he will come is still uncertain.",
-                question_type="single_choice", difficulty="medium", subject="英语",
-                options=json.dumps(["A. That", "B. What", "C. Which", "D. If"]),
-                correct_answer="A", explanation="that引导的主语从句，that不充当成分但不能省略"
-            ),
-            Question(
-                title="英语：情态动词",
-                content="You ___ have finished the work already; you started only an hour ago!",
-                question_type="single_choice", difficulty="hard", subject="英语",
-                options=json.dumps(["A. mustn't", "B. shouldn't", "C. can't", "D. needn't"]),
-                correct_answer="C", explanation="can't have done表示对过去的否定推测，意为\"不可能已经做完\""
-            ),
-
-            # ==================== 物理（10题）====================
-            Question(
-                title="物理：牛顿第二定律",
-                content="一个质量为2kg的物体受到10N的力，其加速度是多少？",
-                question_type="fill_blank", difficulty="medium", subject="物理",
-                options=None, correct_answer="5m/s²", explanation="根据F=ma，a=F/m=10/2=5m/s²"
-            ),
-            Question(
-                title="物理：动能定理",
-                content="一个2kg物体速度从4m/s增加到8m/s，动能变化量是多少焦耳？",
-                question_type="single_choice", difficulty="medium", subject="物理",
-                options=json.dumps(["A. 16J", "B. 24J", "C. 48J", "D. 64J"]),
-                correct_answer="C", explanation="ΔEk = ½mv₂² - ½mv₁² = ½×2×64 - ½×2×16 = 64-16=48J"
-            ),
-            Question(
-                title="物理：电磁感应",
-                content="法拉第电磁感应定律的核心内容是什么？",
-                question_type="single_choice", difficulty="hard", subject="物理",
-                options=json.dumps(["A. 感应电流方向由楞次定律决定", "B. 感应电动势大小与磁通量变化率成正比", "C. 通电导线周围存在磁场", "D. 电荷间的作用力与距离平方成反比"]),
-                correct_answer="B", explanation="法拉第电磁感应定律：ε=-dΦ/dt，感应电动势与磁通量变化率成正比"
-            ),
-            Question(
-                title="物理：光的干涉",
-                content="双缝干涉实验中，相邻亮条纹间距公式是？",
-                question_type="fill_blank", difficulty="hard", subject="物理",
-                options=None, correct_answer="Δx=Lλ/d", explanation="其中L为缝到屏距离，λ为波长，d为双缝间距"
-            ),
-            Question(
-                title="物理：热力学第一定律",
-                content="热力学第一定律的表达式 ΔU = Q + W 中，W代表什么？",
-                question_type="single_choice", difficulty="medium", subject="物理",
-                options=json.dumps(["A. 系统对外做功", "B. 外界对系统做功", "C. 功率", "D. 内能变化"]),
-                correct_answer="B", explanation="在此约定下，Q为系统吸热，W为外界对系统做功，两者均使内能增加"
-            ),
-            Question(
-                title="物理：简谐运动",
-                content="弹簧振子的周期T与什么因素有关？",
-                question_type="multiple_choice", difficulty="medium", subject="物理",
-                options=json.dumps(["A. 振幅", "B. 弹簧劲度系数k", "C. 振子质量m", "D. 初始位置"]),
-                correct_answer="BC", explanation="T=2π√(m/k)，仅取决于质量和劲度系数，与振幅无关（等时性）"
-            ),
-            Question(
-                title="物理：理想气体状态方程",
-                content="PV=nRT中R的理想气体常数值约为？",
-                question_type="fill_blank", difficulty="easy", subject="物理",
-                options=None, correct_answer="8.31 J/(mol·K)", explanation="R≈8.314 J/(mol·K) 或 0.082 L·atm/(mol·K)"
-            ),
-            Question(
-                title="物理：相对论",
-                content="狭义相对论的质能方程E=mc²中c的含义是？",
-                question_type="single_choice", difficulty="hard", subject="物理",
-                options=json.dumps(["A. 声速", "B. 光速", "C. 引力常数", "D. 电荷量"]),
-                correct_answer="B", explanation="c是真空中的光速，约3×10⁸ m/s"
-            ),
-            Question(
-                title="物理：电路分析",
-                content="三个10Ω电阻并联后的总电阻是？",
-                question_type="fill_blank", difficulty="easy", subject="物理",
-                options=None, correct_answer="10/3 Ω 或约3.33Ω", explanation="并联电阻公式：1/R总=1/R1+1/R2+1/R3=3/10，R总=10/3Ω"
-            ),
-            Question(
-                title="物理：动量守恒",
-                content="一个静止的物体爆炸成两块，质量比为1:2，速度之比为？",
-                question_type="single_choice", difficulty="medium", subject="物理",
-                options=json.dumps(["A. 1:2", "B. 2:1", "C. 1:1", "D. 4:1"]),
-                correct_answer="B", explanation="动量守恒：m₁v₁+m₂v₂=0 → m₁v₁=-m₂v₂ → |v₁/v₂|=m₂/m₁=2:1"
-            ),
-
-            # ==================== 化学（10题）====================
-            Question(
-                title="化学：元素周期表",
-                content="氧元素的化学符号是什么？",
-                question_type="fill_blank", difficulty="easy", subject="化学",
-                options=None, correct_answer="O", explanation="氧元素的化学符号是O"
-            ),
-            Question(
-                title="化学：氧化还原反应",
-                content="在反应 2Na + Cl₂ → 2NaCl 中，Cl₂的作用是什么？",
-                question_type="single_choice", difficulty="medium", subject="化学",
-                options=json.dumps(["A. 还原剂", "B. 氧化剂", "C. 催化剂", "D. 溶剂"]),
-                correct_answer="B", explanation="Cl₂中Cl的化合价从0降到-1，得到电子被还原，故Cl₂是氧化剂"
-            ),
-            Question(
-                title="化学：摩尔概念",
-                content="1摩尔水(H₂O)约含多少个分子？",
-                question_type="fill_blank", difficulty="easy", subject="化学",
-                options=None, correct_answer="6.02×10²³", explanation="阿伏伽德罗常数 NA ≈ 6.02×10²³ mol⁻¹"
-            ),
-            Question(
-                title="化学：pH值",
-                content="pH=3的溶液中H⁺浓度是pH=5溶液的多少倍？",
-                question_type="single_choice", difficulty="medium", subject="化学",
-                options=json.dumps(["A. 2倍", "B. 10倍", "C. 100倍", "D. 1000倍"]),
-                correct_answer="C", explanation="pH每降低1个单位，H⁺浓度增大10倍。pH差2，浓度差100倍"
-            ),
-            Question(
-                title="化学：有机化学命名",
-                content="CH₃CH₂CH₃的系统命名是？",
-                question_type="fill_blank", difficulty="easy", subject="化学",
-                options=None, correct_answer="丙烷", explanation="3个碳原子的烷烃称为丙烷(propane)"
-            ),
-            Question(
-                title="化学：化学平衡",
-                content="勒夏特列原理的核心思想是什么？",
-                question_type="single_choice", difficulty="medium", subject="化学",
-                options=json.dumps(["A. 平衡永远不变", "B. 平衡会向减弱外界改变的方向移动", "C. 反应速率始终相等", "D. 催化剂改变平衡位置"]),
-                correct_answer="B", explanation="改变条件时，平衡向抵消该改变的方向移动"
-            ),
-            Question(
-                title="化学：离子方程式",
-                content="HCl与NaOH中和反应的离子方程式是？",
-                question_type="fill_blank", difficulty="easy", subject="化学",
-                options=None, correct_answer="H⁺ + OH⁻ = H₂O", explanation="强酸强碱中和的本质是H⁺与OH⁻结合生成水"
-            ),
-            Question(
-                title="化学：电化学",
-                content="原电池中电子流动的方向是？",
-                question_type="single_choice", difficulty="medium", subject="化学",
-                options=json.dumps(["A. 从负极经外电路到正极", "B. 从正极经外电路到负极", "C. 通过电解质溶液", "D. 不流动"]),
-                correct_answer="A", explanation="负极失电子，电子经外电路流向正极（得电子）"
-            ),
-            Question(
-                title="化学：同分异构体",
-                content="丁醇(C₄H₉OH)的同分异构体共有几种？",
-                question_type="single_choice", difficulty="hard", subject="化学",
-                options=json.dumps(["A. 2种", "B. 4种", "C. 6种", "D. 8种"]),
-                correct_answer="B", explanation="丁基有4种异构体(-nBu, -iso-Bu, -sec-Bu, -tert-Bu)，每种对应一种丁醇"
-            ),
-            Question(
-                title="化学：配位化合物",
-                content="[Cu(NH₃)₄]SO₄中中心离子的配位数是？",
-                question_type="fill_blank", difficulty="hard", subject="化学",
-                options=None, correct_answer="4", explanation="Cu²⁺与4个NH₃配位形成配位数为4的配位络合物"
-            ),
-
-            # ==================== 数据结构与算法（8题）====================
-            Question(
-                title="数据结构：二叉树遍历",
-                content="前序遍历结果是ABC，中序遍历结果是BAC的二叉树形态是？",
-                question_type="single_choice", difficulty="medium", subject="数据结构",
-                options=json.dumps(["A. 根节点只有左孩子", "B. 根节点只有右孩子", "C. 根节点有两个孩子", "D. 不存在这样的树"]),
-                correct_answer="B", explanation="前序根-左-右=ABC，中序左-根-右=BAC，说明A是根，B在A左边，C在A右边"
-            ),
-            Question(
-                title="算法：时间复杂度",
-                content="快速排序的平均时间复杂度是？",
-                question_type="single_choice", difficulty="easy", subject="数据结构",
-                options=json.dumps(["A. O(n)", "B. O(n log n)", "C. O(n²)", "D. O(log n)"]),
-                correct_answer="B", explanation="快排平均O(n log n)，最坏O(n²)"
-            ),
-            Question(
-                title="数据结构：哈希表",
-                content="解决哈希冲突的开链法（链地址法）的时间复杂度最坏情况是？",
-                question_type="single_choice", difficulty="medium", subject="数据结构",
-                options=json.dumps(["A. O(1)", "B. O(log n)", "C. O(n)", "D. O(n²)"]),
-                correct_answer="C", explanation="最坏情况下所有元素冲突到同一个桶，退化为链表查找O(n)"
-            ),
-            Question(
-                title="算法：动态规划",
-                content="斐波那契数列第n项用动态规划的空间优化解法空间复杂度是？",
-                question_type="single_choice", difficulty="medium", subject="数据结构",
-                options=json.dumps(["A. O(1)", "B. O(n)", "C. O(log n)", "D. O(n²)"]),
-                correct_answer="A", explanation="只需保存前两项即可，滚动数组优化后空间复杂度为O(1)"
-            ),
-            Question(
-                title="数据结构：图论",
-                content="有V个顶点E条边的无向图中，邻接矩阵存储需要的空间是？",
-                question_type="single_choice", difficulty="easy", subject="数据结构",
-                options=json.dumps(["A. O(V+E)", "B. O(V²)", "C. O(E)", "D. O(V×E)"]),
-                correct_answer="B", explanation="邻接矩阵是V×V的二维数组，空间复杂度O(V²)"
-            ),
-            Question(
-                title="算法：排序稳定性",
-                content="以下哪个排序算法是稳定的？",
-                question_type="multiple_choice", difficulty="medium", subject="数据结构",
-                options=json.dumps(["A. 快速排序", "B. 归并排序", "C. 堆排序", "D. 插入排序"]),
-                correct_answer="BD", explanation="归并排序和插入排序是稳定排序；快速排序和堆排序不稳定"
-            ),
-            Question(
-                title="数据结构：栈的应用",
-                content="表达式求值中，操作符栈的作用不包括？",
-                question_type="single_choice", difficulty="easy", subject="数据结构",
-                options=json.dumps(["A. 保存待处理的操作符", "B. 处理优先级关系", "C. 存储中间结果", "D. 存储操作数"]),
-                correct_answer="D", explanation="操作符栈只处理操作符，操作数另外用操作数栈存储"
-            ),
-            Question(
-                title="算法：贪心算法",
-                content=" Huffman编码使用的策略是？",
-                question_type="single_choice", difficulty="medium", subject="数据结构",
-                options=json.dumps(["A. 分治法", "B. 贪心算法", "C. 回溯法", "D. 动态规划"]),
-                correct_answer="B", explanation="Huffman编码每次合并频率最小的两个节点，是典型的贪心策略"
-            )
-        ]
         db.add_all(sample_questions)
         db.commit()
+    certify_seed_questions(db, sample_questions)
     ensure_extended_question_bank(db)
     backfill_question_categories(db)
     db.close()
@@ -2343,7 +2348,7 @@ async def shutdown_event():
 # ========== 用户相关API ==========
 
 @app.post("/api/register", response_model=UserResponse)
-def register(user: UserCreate, db: Session = Depends(get_db)):
+def register(user: UserCreate, response: Response, db: Session = Depends(get_db)):
     if db.query(User).filter(User.username == user.username).first():
         raise HTTPException(status_code=400, detail="用户名已存在")
     if db.query(User).filter(User.email == user.email).first():
@@ -2351,16 +2356,29 @@ def register(user: UserCreate, db: Session = Depends(get_db)):
     hashed_password = pwd_context.hash(user.password)
     db_user = User(username=user.username, email=user.email, hashed_password=hashed_password)
     db.add(db_user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409,"用户名或邮箱已被注册")
     db.refresh(db_user)
+    sign_in(response, db, db_user.id)
     return db_user
 
 @app.post("/api/login")
-def login(user: UserLogin, db: Session = Depends(get_db)):
+def login(user: UserLogin, response: Response, db: Session = Depends(get_db)):
     db_user = db.query(User).filter(User.username == user.username).first()
     if not db_user or not pwd_context.verify(user.password, db_user.hashed_password):
         raise HTTPException(status_code=401, detail="用户名或密码错误")
+    sign_in(response, db, db_user.id)
     return {"message": "登录成功", "user": {"id": db_user.id, "username": db_user.username, "email": db_user.email}}
+
+@app.post("/api/logout")
+def logout(request: Request, response: Response, db: Session = Depends(get_db)):
+    db.query(AuthSession).filter_by(digest=digest(request.cookies.get(COOKIE, ""))).delete()
+    db.commit()
+    response.delete_cookie(COOKIE, path="/api")
+    return {"ok": True}
 
 @app.get("/api/users/{user_id}", response_model=UserResponse)
 def get_user(user_id: int, db: Session = Depends(get_db)):
@@ -2512,6 +2530,7 @@ def _active_user_question_bank(db: Session, node_id: int, user_id: int) -> Quest
 
 @app.get("/api/question-banks/tree")
 def get_question_bank_tree(user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     if not db.query(User.id).filter(User.id == user_id).first():
         raise HTTPException(status_code=404, detail="用户不存在")
     nodes = db.query(QuestionBank).filter(
@@ -2530,6 +2549,7 @@ def get_question_bank_tree(user_id: int, db: Session = Depends(get_db)):
 
 @app.get("/api/question-banks")
 def get_user_question_banks(user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     nodes = db.query(QuestionBank).filter(
         QuestionBank.user_id == user_id,
         QuestionBank.deleted_at.is_(None),
@@ -2602,6 +2622,7 @@ def update_question_bank(node_id: int, body: dict, db: Session = Depends(get_db)
 
 @app.delete("/api/question-banks/{node_id}")
 def delete_question_bank(node_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     _active_user_question_bank(db, node_id, user_id)
     ids = descendant_bank_ids(db, node_id, user_id)
     deleted_at = datetime.utcnow()
@@ -2618,6 +2639,7 @@ def delete_question_bank(node_id: int, user_id: int, db: Session = Depends(get_d
 
 @app.get("/api/question-banks/trash")
 def get_question_bank_trash(user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     nodes = db.query(QuestionBank).filter(
         QuestionBank.user_id == user_id,
         QuestionBank.deleted_at.is_not(None),
@@ -2675,6 +2697,7 @@ def get_questions(subject: Optional[str] = None, difficulty: Optional[str] = Non
                   user_id: Optional[int] = None,
                   exclude_completed: bool = False,
                   skip: int = 0, limit: int = 20, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     visible_bank_ids = [row[0] for row in db.query(QuestionBank.id).filter(
         QuestionBank.user_id == user_id,
         QuestionBank.deleted_at.is_(None),
@@ -2725,6 +2748,7 @@ def get_questions(subject: Optional[str] = None, difficulty: Optional[str] = Non
 
 @app.get("/api/questions/{question_id}", response_model=QuestionResponse)
 def get_question(question_id: int, user_id: Optional[int] = None, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     visible_bank_ids = [row[0] for row in db.query(QuestionBank.id).filter(
         QuestionBank.user_id == user_id,
         QuestionBank.deleted_at.is_(None),
@@ -2741,6 +2765,7 @@ def get_question(question_id: int, user_id: Optional[int] = None, db: Session = 
 
 @app.get("/api/questions/{question_id}/full", response_model=QuestionWithAnswer)
 def get_question_with_answer(question_id: int, user_id: Optional[int] = None, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     visible_bank_ids = [row[0] for row in db.query(QuestionBank.id).filter(
         QuestionBank.user_id == user_id,
         QuestionBank.deleted_at.is_(None),
@@ -2775,6 +2800,7 @@ def get_subject_categories(db: Session = Depends(get_db)):
 
 @app.get("/api/question-categories")
 def get_question_categories(user_id: Optional[int] = None, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     questions = db.query(Question).filter(
         or_(Question.owner_user_id.is_(None), Question.owner_user_id == user_id)
     ).all()
@@ -2888,7 +2914,7 @@ async def search_public_question_sources(subject: str, topic: str) -> list[dict]
 
 @app.post("/api/questions/generate")
 async def generate_ai_questions(body: dict, db: Session = Depends(get_db)):
-    user_id = body.get("user_id")
+    user_id = actor.get() or body.get("user_id")
     subject = (body.get("subject") or "").strip()
     topic = (body.get("topic") or "").strip()
     difficulty = normalize_difficulty(body.get("difficulty"), "medium")
@@ -3142,6 +3168,7 @@ async def generate_ai_questions(body: dict, db: Session = Depends(get_db)):
 
 @app.post("/api/practice/submit", response_model=PracticeResponse)
 async def submit_practice(practice: PracticeSubmit, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     question = db.query(Question).filter(
         Question.id == practice.question_id,
         Question.deleted_at.is_(None),
@@ -3213,6 +3240,7 @@ async def submit_practice(practice: PracticeSubmit, user_id: int, db: Session = 
 
 @app.get("/api/practice/records/{record_id}")
 def get_practice_record(record_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     """Restore one submitted attempt for its owner when returning from review pages."""
     record = db.query(PracticeRecord).filter(
         PracticeRecord.id == record_id,
@@ -3496,6 +3524,7 @@ def get_wrong_questions(
 
 @app.post("/api/wrong-questions/{wrong_id}/review")
 def add_wrong_question_to_review(wrong_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     entry = db.query(WrongQuestion).filter(
         WrongQuestion.id == wrong_id,
         WrongQuestion.user_id == user_id,
@@ -3510,6 +3539,7 @@ def add_wrong_question_to_review(wrong_id: int, user_id: int, db: Session = Depe
 
 @app.post("/api/wrong-questions/{wrong_id}/analyze")
 async def analyze_wrong_question(wrong_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     entry = db.query(WrongQuestion).filter(
         WrongQuestion.id == wrong_id,
         WrongQuestion.user_id == user_id,
@@ -3532,6 +3562,7 @@ async def analyze_wrong_question(wrong_id: int, user_id: int, db: Session = Depe
 
 @app.delete("/api/wrong-questions/{wrong_id}")
 def remove_wrong_question(wrong_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     entry = db.query(WrongQuestion).filter(
         WrongQuestion.id == wrong_id,
         WrongQuestion.user_id == user_id,
@@ -3681,6 +3712,7 @@ def get_review_tasks(user_id: int, scope: str = "today", db: Session = Depends(g
 
 @app.get("/api/review-tasks/task/{task_id}")
 def get_review_task(task_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     task = db.query(ReviewTask).filter(ReviewTask.id == task_id, ReviewTask.user_id == user_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="复盘任务不存在或无权访问")
@@ -3737,11 +3769,13 @@ def create_review_task_legacy(payload: ReviewTaskCreate, db: Session = Depends(g
 
 @app.get("/api/reviews/due")
 async def get_due_mastery_reviews_legacy(user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     return {"reviews": list_due_mastery_reviews(db, user_id)}
 
 
 @app.get("/api/reviews/task/{task_id}")
 def get_review_task_legacy(task_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     return get_review_task(task_id, user_id, db)
 
 
@@ -4345,7 +4379,7 @@ def _serialize_tutor_knowledge_card(card: TutorKnowledgeCard, *, include_source:
 
 async def _build_tutor_card_metadata(messages: list[dict], subject: str) -> dict:
     material = "\n".join(
-        f"{'学生' if item['role'] == 'user' else 'AI 导师'}：{re.sub(r'\s+', ' ', item['content']).strip()[:1400]}"
+        f"{'学生' if item['role'] == 'user' else 'AI 导师'}：{' '.join(item['content'].split())[:1400]}"
         for item in messages
     )[:14000]
     fallback_title = f"{subject} 知识概括" if subject else "本轮知识概括"
@@ -4401,6 +4435,7 @@ async def create_tutor_knowledge_card(body: dict, db: Session = Depends(get_db))
 
 @app.get("/api/tutor/knowledge-cards")
 def list_tutor_knowledge_cards(user_id: int, conversation_key: Optional[str] = None, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     query = db.query(TutorKnowledgeCard).filter(TutorKnowledgeCard.user_id == user_id)
     query = query.filter(TutorKnowledgeCard.conversation_key == conversation_key) if conversation_key else query.filter(TutorKnowledgeCard.conversation_key.is_(None))
     cards = query.order_by(TutorKnowledgeCard.updated_at.desc(), TutorKnowledgeCard.id.desc()).all()
@@ -4409,6 +4444,7 @@ def list_tutor_knowledge_cards(user_id: int, conversation_key: Optional[str] = N
 
 @app.delete("/api/tutor/knowledge-cards/{card_id}")
 def delete_tutor_knowledge_card(card_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     card = db.query(TutorKnowledgeCard).filter(TutorKnowledgeCard.id == card_id, TutorKnowledgeCard.user_id == user_id).first()
     if not card:
         raise HTTPException(status_code=404, detail="知识卡片不存在或无权访问")
@@ -4419,6 +4455,7 @@ def delete_tutor_knowledge_card(card_id: int, user_id: int, db: Session = Depend
 
 @app.post("/api/tutor/attachments")
 async def upload_tutor_attachment(file: UploadFile = File(...), user_id: int = Form(...), subject: str = Form(""), db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     if not file.filename:
         raise HTTPException(status_code=400, detail="请选择附件")
     suffix = Path(file.filename).suffix.lower()
@@ -4475,6 +4512,7 @@ def get_tutor_attachments(user_id: int, db: Session = Depends(get_db)):
 
 @app.delete("/api/tutor/attachments/{attachment_id}")
 def delete_tutor_attachment(attachment_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     item = db.query(TutorAttachment).filter(TutorAttachment.id == attachment_id, TutorAttachment.user_id == user_id).first()
     if not item:
         raise HTTPException(status_code=404, detail="附件不存在或无权访问")
@@ -4492,7 +4530,7 @@ async def tutor_stream(body: dict, db: Session = Depends(get_db)):
     question = body.get("question", "")
     context = body.get("context", "")
     profile = body.get("profile")
-    user_id = body.get("user_id")
+    user_id = actor.get() or body.get("user_id")
     subject = body.get("subject")
     scenario = body.get("scenario", "tutor")
     conversation_key = body.get("conversation_key")
@@ -4782,6 +4820,7 @@ def _knowledge_card_context(db: Session, card: KnowledgeCard) -> str:
 
 @app.get("/api/knowledge-trees/questions/{question_id}")
 def get_knowledge_tree(question_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     tree = _get_user_knowledge_tree(db, user_id, question_id)
     if not tree:
         return {"exists": False, "tree": None}
@@ -4868,6 +4907,7 @@ def create_knowledge_card(body: dict, db: Session = Depends(get_db)):
 
 @app.get("/api/knowledge-cards/{card_id}")
 def get_knowledge_card(card_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     card = _get_user_knowledge_card(db, card_id, user_id)
     card.tree.last_viewed_card_id = card.id
     card.tree.updated_at = datetime.utcnow()
@@ -4883,6 +4923,7 @@ def get_knowledge_card(card_id: int, user_id: int, db: Session = Depends(get_db)
 
 @app.get("/api/knowledge-cards/{card_id}/messages")
 def get_knowledge_card_messages(card_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     _get_user_knowledge_card(db, card_id, user_id)
     messages = db.query(KnowledgeCardMessage).filter(
         KnowledgeCardMessage.card_id == card_id,
@@ -4897,6 +4938,7 @@ def get_knowledge_card_messages(card_id: int, user_id: int, db: Session = Depend
 
 @app.patch("/api/knowledge-cards/{card_id}")
 def update_knowledge_card(card_id: int, body: dict, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     card = _get_user_knowledge_card(db, card_id, user_id)
     title = str(body.get("title") or "").strip()
     if not title:
@@ -4909,6 +4951,7 @@ def update_knowledge_card(card_id: int, body: dict, user_id: int, db: Session = 
 
 @app.post("/api/knowledge-cards/{card_id}/summary")
 async def refresh_knowledge_card_summary(card_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     card = _get_user_knowledge_card(db, card_id, user_id)
     recent = db.query(KnowledgeCardMessage).filter(
         KnowledgeCardMessage.card_id == card.id,
@@ -4940,6 +4983,7 @@ async def refresh_knowledge_card_summary(card_id: int, user_id: int, db: Session
 
 @app.post("/api/knowledge-cards/{card_id}/messages")
 async def ask_knowledge_card(card_id: int, body: dict, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     card = _get_user_knowledge_card(db, card_id, user_id)
     question_text = str(body.get("question") or "").strip()
     if not question_text:
@@ -5006,6 +5050,7 @@ async def ask_knowledge_card(card_id: int, body: dict, user_id: int, db: Session
 
 @app.post("/api/knowledge-trees/questions/{question_id}/last-viewed")
 def update_knowledge_tree_last_viewed(question_id: int, body: dict, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     tree = _get_user_knowledge_tree(db, user_id, question_id)
     if not tree:
         raise HTTPException(status_code=404, detail="知识探索树不存在")
@@ -5020,6 +5065,7 @@ def update_knowledge_tree_last_viewed(question_id: int, body: dict, user_id: int
 
 @app.delete("/api/knowledge-cards/{card_id}")
 def delete_knowledge_card(card_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     card = _get_user_knowledge_card(db, card_id, user_id)
     tree = card.tree
     if card.id == tree.root_node_id:
@@ -5517,7 +5563,7 @@ async def _export_resource_presentation_with_provider(
 async def generate_resource(body: dict, db: Session = Depends(get_db)):
     resource_type = body.get("resource_type", "lecture_doc")
     topic = body.get("topic", "")
-    user_id = body.get("user_id")
+    user_id = actor.get() or body.get("user_id")
     profile = body.get("profile", {})
     context = body.get("context", "")
     difficulty = body.get("difficulty", "medium")
@@ -5814,6 +5860,7 @@ def resolve_resource_stage_context(db: Session, user_id: int, resource_id: int) 
 
 @app.get("/api/resources/detail/{resource_id}")
 def get_resource_detail(resource_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     resource = db.query(GeneratedResource).filter(
         GeneratedResource.id == resource_id,
         GeneratedResource.user_id == user_id,
@@ -5859,6 +5906,7 @@ def get_resource_detail(resource_id: int, user_id: int, db: Session = Depends(ge
 
 @app.get("/api/resources/{resource_id}/presentation/download")
 def download_resource_presentation(resource_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     resource = db.query(GeneratedResource).filter(
         GeneratedResource.id == resource_id,
         GeneratedResource.user_id == user_id,
@@ -5885,12 +5933,14 @@ def download_resource_presentation(resource_id: int, user_id: int, db: Session =
             resource.generation_params = params
             db.commit()
             raise HTTPException(status_code=503, detail="PPT 文件暂时无法生成，请稍后重试") from exc
-    filename = f"{re.sub(r'[^\w\u4e00-\u9fff-]+', '_', resource.title or '学习课件')}.pptx"
+    stem = re.sub(r'[^\w\u4e00-\u9fff-]+', '_', resource.title or '学习课件')
+    filename = f"{stem}.pptx"
     return FileResponse(str(target), media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation", filename=filename)
 
 
 @app.get("/api/resources/{resource_id}/presentation")
 def download_resource_presentation_legacy(resource_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     """Source-compatible PPT endpoint; delegates to the target download implementation."""
     return download_resource_presentation(resource_id, user_id, db)
 
@@ -5898,6 +5948,7 @@ def download_resource_presentation_legacy(resource_id: int, user_id: int, db: Se
 @app.post("/api/resources/{resource_id}/progress")
 def update_resource_progress(resource_id: int, body: dict, user_id: Optional[int] = None,
                              db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     payload = body or {}
     resolved_user_id = payload.get("user_id") or user_id
     resource = db.query(GeneratedResource).filter(
@@ -5928,6 +5979,7 @@ def update_resource_progress(resource_id: int, body: dict, user_id: Optional[int
 
 @app.delete("/api/resources/{resource_id}")
 def delete_resource(resource_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     resource = db.query(GeneratedResource).filter(
         GeneratedResource.id == resource_id,
         GeneratedResource.user_id == user_id,
@@ -5952,6 +6004,7 @@ def get_resource_trash(user_id: int, db: Session = Depends(get_db)):
 @app.post("/api/resources/{resource_id}/restore")
 def restore_resource(resource_id: int, body: dict | None = None, db: Session = Depends(get_db),
                      user_id: Optional[int] = None):
+    user_id = actor.get() or user_id
     """Accept both the target body payload and the source query-style user_id."""
     resolved_user_id = int((body or {}).get("user_id") or user_id or 0)
     resource = db.query(GeneratedResource).filter(
@@ -5968,6 +6021,7 @@ def restore_resource(resource_id: int, body: dict | None = None, db: Session = D
 
 @app.delete("/api/resources/{resource_id}/purge")
 def purge_resource(resource_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     resource = db.query(GeneratedResource).filter(
         GeneratedResource.id == resource_id,
         GeneratedResource.user_id == user_id,
@@ -5982,6 +6036,7 @@ def purge_resource(resource_id: int, user_id: int, db: Session = Depends(get_db)
 
 @app.delete("/api/resources/{resource_id}/permanent")
 def permanently_delete_resource_legacy(resource_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     """Source-compatible permanent-delete endpoint using the target recycle-bin rule."""
     return purge_resource(resource_id, user_id, db)
 
@@ -6120,7 +6175,7 @@ async def plan_path(
     db: Session = Depends(get_db),
     background_tasks: BackgroundTasks = None,
 ):
-    user_id = body.get("user_id")
+    user_id = actor.get() or body.get("user_id")
     profile = body.get("profile", {})
     subject = body.get("subject")
     stats = body.get("progress_data", {})
@@ -6337,6 +6392,7 @@ def update_path_task(path_id: int, task_id: str, body: dict, db: Session = Depen
 
 @app.delete("/api/path/plan/{path_id}/tasks/{task_id}")
 def delete_path_task(path_id: int, task_id: str, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     path = _get_owned_path(db, path_id, user_id)
     stages = _serialize_directory_path(path)["stages"]
     for stage in stages:
@@ -6410,7 +6466,7 @@ def get_paths(user_id: int, db: Session = Depends(get_db)):
 
 @app.post("/api/path/{path_id}/advance")
 async def advance_path(path_id: int, body: dict, db: Session = Depends(get_db)):
-    user_id = body.get("user_id")
+    user_id = actor.get() or body.get("user_id")
     event = body.get("event", {})
     path = db.query(LearningPath).filter(LearningPath.id == path_id, LearningPath.user_id == user_id).first()
     if not path:
@@ -6826,7 +6882,7 @@ def supplement_diagnostic_questions_from_bank(
 @app.post("/api/path/{path_id}/stage/{stage_index}/assessment/start")
 async def start_stage_assessment(path_id: int, stage_index: int, body: dict,
                                  db: Session = Depends(get_db)):
-    user_id = body.get("user_id")
+    user_id = actor.get() or body.get("user_id")
     assessment_type = str(body.get("assessment_type") or "").strip()
     idempotency_key = str(body.get("idempotency_key") or "").strip()
     resource_id = body.get("resource_id")
@@ -6964,7 +7020,7 @@ async def start_stage_assessment(path_id: int, stage_index: int, body: dict,
 
 @app.post("/api/assessment/{attempt_id}/submit")
 async def submit_stage_assessment(attempt_id: int, body: dict, db: Session = Depends(get_db)):
-    user_id = body.get("user_id")
+    user_id = actor.get() or body.get("user_id")
     if not user_id:
         raise HTTPException(status_code=400, detail="缺少 user_id")
     try:
@@ -7061,7 +7117,7 @@ async def record_stage_assessment_answer(
     body: dict,
     db: Session = Depends(get_db),
 ):
-    user_id = body.get("user_id")
+    user_id = actor.get() or body.get("user_id")
     if not user_id:
         raise HTTPException(status_code=400, detail="缺少 user_id")
     try:
@@ -7082,6 +7138,7 @@ async def get_due_mastery_reviews(user_id: int, db: Session = Depends(get_db)):
 
 @app.get("/api/path/{path_id}/stage/{stage_index}/progress")
 def get_stage_progress(path_id: int, stage_index: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     """Return quantifiable checklist for a stage: lectures, topics, practice."""
     path = db.query(LearningPath).filter(LearningPath.id == path_id, LearningPath.user_id == user_id).first()
     if not path:
@@ -7105,7 +7162,7 @@ def get_stage_progress(path_id: int, stage_index: int, user_id: int, db: Session
 
 async def _prepare_stage_pack_unlocked(path_id: int, stage_index: int, body: dict, db: Session):
     """Idempotently pre-generate the current stage's intelligently planned lecture pack."""
-    user_id = body.get("user_id")
+    user_id = actor.get() or body.get("user_id")
     if not user_id:
         raise HTTPException(status_code=400, detail="缺少 user_id")
     path = db.query(LearningPath).filter(LearningPath.id == path_id, LearningPath.user_id == user_id).first()
@@ -7255,7 +7312,7 @@ async def complete_stage(
     background_tasks: BackgroundTasks = None,
 ):
     """Complete stage only when checklist is satisfied — prevents infinite loop on same stage."""
-    user_id = body.get("user_id")
+    user_id = actor.get() or body.get("user_id")
     if not user_id:
         raise HTTPException(status_code=400, detail="缺少 user_id")
     path = db.query(LearningPath).filter(LearningPath.id == path_id, LearningPath.user_id == user_id).first()
@@ -7306,7 +7363,7 @@ async def complete_stage(
 
 @app.post("/api/evaluate")
 async def evaluate_learning(body: dict, db: Session = Depends(get_db)):
-    user_id = body.get("user_id")
+    user_id = actor.get() or body.get("user_id")
     profile = body.get("profile", {})
     subject = body.get("subject")
     practice_history_raw = body.get("practice_history", [])
@@ -7407,9 +7464,12 @@ async def import_course_material(
     source_url: str = Form(""),
     db: Session = Depends(get_db)
 ):
+    user_id = actor.get() or user_id
     if not file.filename:
         raise HTTPException(status_code=400, detail="请选择课程资料文件")
-    raw = await file.read()
+    raw = await file.read(8 * 1024 * 1024 + 1)
+    if len(raw) > 8 * 1024 * 1024:
+        raise HTTPException(413, "上传文件最大为 8 MiB")
     text_content, source_type = extract_upload_text(file.filename, raw)
     if len(text_content.strip()) < 20:
         raise HTTPException(status_code=400, detail="资料内容过短或无法解析")
@@ -7494,6 +7554,7 @@ def get_materials(user_id: int, subject: Optional[str] = None, keyword: Optional
 
 @app.get("/api/materials/detail/{material_id}")
 def get_material_detail(material_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     material = db.query(CourseMaterial).filter(CourseMaterial.id == material_id,
                                                CourseMaterial.user_id == user_id).first()
     if not material:
@@ -7524,6 +7585,7 @@ def get_material_detail(material_id: int, user_id: int, db: Session = Depends(ge
 
 @app.delete("/api/materials/{material_id}")
 def delete_material(material_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     material = db.query(CourseMaterial).filter(CourseMaterial.id == material_id,
                                                CourseMaterial.user_id == user_id).first()
     if not material:
@@ -7537,6 +7599,7 @@ def delete_material(material_id: int, user_id: int, db: Session = Depends(get_db
 @app.get("/api/knowledge/search")
 def search_knowledge(user_id: int, q: str, subject: Optional[str] = None,
                      limit: int = 5, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     chunks = search_knowledge_chunks(db, user_id, q, subject, limit=min(limit, 10))
     return {"results": [{
         "chunk_id": chunk.id,
@@ -7551,6 +7614,7 @@ def search_knowledge(user_id: int, q: str, subject: Optional[str] = None,
 
 @app.get("/api/workflows/{workflow_id}")
 def get_workflow_logs(workflow_id: str, user_id: Optional[int] = None, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     query = db.query(AgentWorkflowLog).filter(AgentWorkflowLog.workflow_id == workflow_id)
     if user_id:
         query = query.filter(AgentWorkflowLog.user_id == user_id)
@@ -7572,6 +7636,7 @@ def get_workflow_logs(workflow_id: str, user_id: Optional[int] = None, db: Sessi
 
 @app.post("/api/import/questions")
 def import_questions_json(body: dict, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     """批量导入题目（JSON格式）"""
     questions_data = body.get("questions", [])
     if not questions_data:
@@ -7638,12 +7703,15 @@ def import_questions_json(body: dict, user_id: int, db: Session = Depends(get_db
 async def import_questions_file(file: UploadFile = File(...), user_id: int = 0,
                                  subject: str = "", difficulty: str = "",
                                  db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     """通过文件上传导入题目（支持 JSON / CSV）"""
     if not file.filename:
         raise HTTPException(status_code=400, detail="请选择文件")
 
     filename = file.filename.lower()
-    content = await file.read()
+    content = await file.read(8 * 1024 * 1024 + 1)
+    if len(content) > 8 * 1024 * 1024:
+        raise HTTPException(413, "上传文件最大为 8 MiB")
     text_content = content.decode("utf-8")
 
     questions_to_import = []
@@ -7772,6 +7840,7 @@ def get_import_history(user_id: int, skip: int = 0, limit: int = 20,
 
 @app.delete("/api/import/{record_id}")
 def delete_import_record(record_id: int, user_id: int, db: Session = Depends(get_db)):
+    user_id = actor.get() or user_id
     """删除导入记录（同时删除关联的题目）"""
     record = db.query(ImportRecord).filter(ImportRecord.id == record_id,
                                            ImportRecord.user_id == user_id).first()
