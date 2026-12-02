@@ -1,6 +1,8 @@
 package org.study.course;
 
+import android.Manifest;
 import android.app.*;
+import android.content.pm.PackageManager;
 import android.content.*;
 import android.graphics.Bitmap;
 import android.net.Uri;
@@ -15,6 +17,12 @@ public final class StudyActivity extends Activity {
     private WebView web;
     private Uri origin, cameraUri;
     private ValueCallback<Uri[]> pending;
+    private PermissionRequest pendingAudio;
+
+    private boolean sameOrigin(Uri candidate) {
+        return candidate != null && origin.getScheme().equalsIgnoreCase(candidate.getScheme())
+            && origin.getAuthority().equalsIgnoreCase(candidate.getAuthority());
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -45,7 +53,7 @@ public final class StudyActivity extends Activity {
         web.getSettings().setAllowContentAccess(false);
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest r){
-                Uri dest=r.getUrl();return !origin.getScheme().equals(dest.getScheme()) || !origin.getAuthority().equals(dest.getAuthority());
+                return !sameOrigin(r.getUrl());
             }
             @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError error){
                 if(r.isForMainFrame())new AlertDialog.Builder(StudyActivity.this).setTitle("无法连接学习平台")
@@ -54,6 +62,22 @@ public final class StudyActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient(){
+            @Override public void onPermissionRequest(PermissionRequest request) {
+                if (!sameOrigin(request.getOrigin()) || pendingAudio != null ||
+                    !java.util.Arrays.asList(request.getResources()).contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
+                    request.deny();
+                    return;
+                }
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                    return;
+                }
+                pendingAudio = request;
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 3);
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (request == pendingAudio) pendingAudio = null;
+            }
             @Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> cb,FileChooserParams params){
                 finishPick(null);pending=cb;
                 new AlertDialog.Builder(StudyActivity.this).setTitle("采集课堂资料")
@@ -68,7 +92,7 @@ public final class StudyActivity extends Activity {
                                 startActivityForResult(intent,1);
                             }else{
                                 Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
-                                i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","application/pdf","text/*"});
+                                i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","application/pdf","text/*","audio/*"});
                                 startActivityForResult(i,2);
                             }
                         }catch(Exception e){toast("当前设备无法打开采集工具");finishPick(null);}
@@ -102,6 +126,18 @@ public final class StudyActivity extends Activity {
             }catch(IOException e){toast("保存失败，请重试");}
         });
     }
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code != 3 || pendingAudio == null) return;
+        PermissionRequest request = pendingAudio;
+        pendingAudio = null;
+        if (sameOrigin(request.getOrigin()) && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+            request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+        } else {
+            request.deny();
+        }
+    }
+
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         finishPick(result!=RESULT_OK?null:request==1?cameraUri:data!=null?data.getData():null);

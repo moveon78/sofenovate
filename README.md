@@ -50,7 +50,7 @@ android 是带原生拍摄、文件选择和手写输入的 Android 客户端。
 
 ```powershell
 cd android
-.\gradlew.bat -Pandroid.overridePathCheck=true :app:assembleDebug
+.\gradlew.bat '-Pandroid.overridePathCheck=true' :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb reverse tcp:18174 tcp:18174
 ```

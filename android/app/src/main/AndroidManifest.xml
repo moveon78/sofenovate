@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
   <application android:label="课程手记" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false" android:networkSecurityConfig="@xml/network">
     <meta-data android:name="com.oplus.ocs.ipepencil.AUTH_CODE" android:value="${penAuth}"/>
     <activity android:name=".StudyActivity" android:exported="true" android:configChanges="orientation|keyboardHidden|screenSize">
