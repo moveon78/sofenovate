@@ -1,0 +1,56 @@
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+
+# Node / frontend
+node_modules/
+dist/
+.vite/
+
+# Build / reports
+coverage/
+htmlcov/
+output/
+
+# Local tools
+.playwright-cli/
+.runtime/
+.superpowers/
+.VSCodeCounter/
+
+# IDE
+.idea/
+.vscode/
+
+# Local database / runtime artifacts
+*.db
+*.sqlite
+*.sqlite3
+
+# User runtime data and merge migration backups
+backend/uploads/
+.migration-backups/
+merge-migration-report*.json

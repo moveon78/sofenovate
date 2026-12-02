@@ -1,0 +1,163 @@
+/* Global motion polish — deliberate accents, not constant sheen */
+
+:root {
+  --motion-stagger: 55ms;
+  --ease-spring: cubic-bezier(0.22, 1.2, 0.36, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Stagger children when parent has .stagger-in.is-on */
+.stagger-in > * {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+  filter: blur(5px);
+  transition:
+    opacity 520ms var(--ease-out-expo),
+    transform 560ms var(--ease-spring),
+    filter 480ms var(--ease-out-expo);
+}
+
+.stagger-in.is-on > *:nth-child(1) { transition-delay: calc(var(--motion-stagger) * 0); }
+.stagger-in.is-on > *:nth-child(2) { transition-delay: calc(var(--motion-stagger) * 1); }
+.stagger-in.is-on > *:nth-child(3) { transition-delay: calc(var(--motion-stagger) * 2); }
+.stagger-in.is-on > *:nth-child(4) { transition-delay: calc(var(--motion-stagger) * 3); }
+.stagger-in.is-on > *:nth-child(5) { transition-delay: calc(var(--motion-stagger) * 4); }
+.stagger-in.is-on > *:nth-child(6) { transition-delay: calc(var(--motion-stagger) * 5); }
+.stagger-in.is-on > *:nth-child(7) { transition-delay: calc(var(--motion-stagger) * 6); }
+.stagger-in.is-on > *:nth-child(8) { transition-delay: calc(var(--motion-stagger) * 7); }
+
+.stagger-in.is-on > * {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+
+/* Progress: quiet fill only — no perpetual sheen */
+.progress-fill,
+.progress-line > .progress-fill {
+  position: relative;
+  overflow: hidden;
+  transition: width 700ms var(--ease-out-expo);
+}
+
+/* Soft interactive lift for common surfaces */
+.soft-link,
+.chip,
+.category-chip,
+.category-item,
+.specialization-item {
+  transition:
+    transform 200ms var(--ease-spring),
+    box-shadow 200ms var(--ease-out-expo),
+    border-color 180ms ease,
+    background 180ms ease !important;
+}
+
+.soft-link:hover,
+.chip:hover,
+.category-chip:hover,
+.category-item:hover,
+.specialization-item:hover {
+  transform: translateY(-1px);
+}
+
+.chip.on,
+.category-chip.active,
+.category-item.active,
+.specialization-item.active {
+  animation: select-pop 380ms var(--ease-spring);
+}
+
+@keyframes select-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+
+/* Primary buttons — subtle press feedback */
+.btn-primary,
+.btn-secondary {
+  transition:
+    transform 180ms var(--ease-spring),
+    box-shadow 200ms var(--ease-out-expo),
+    filter 160ms ease,
+    background 160ms ease !important;
+}
+
+.btn-primary:hover,
+.btn-secondary:hover {
+  transform: translateY(-1px);
+}
+
+.btn-primary:active,
+.btn-secondary:active {
+  transform: translateY(0) scale(0.98);
+}
+
+/* Page enter — clearer presence */
+.page-stack.bits-ready > .block,
+.page-stack.bits-ready > section,
+.page-stack.bits-ready > .section-card,
+.home.bits-ready > .block,
+.home.bits-ready > .split,
+.learn.bits-ready > .card,
+.pc.bits-ready > .bar,
+.pc.bits-ready > .context-banner {
+  animation: block-rise 560ms var(--ease-out-expo) both;
+}
+
+.page-stack.bits-ready > *:nth-child(2),
+.home.bits-ready > .block:nth-child(2) { animation-delay: 50ms; }
+.page-stack.bits-ready > *:nth-child(3),
+.home.bits-ready > .block:nth-child(3),
+.home.bits-ready > .split { animation-delay: 100ms; }
+.page-stack.bits-ready > *:nth-child(4),
+.home.bits-ready > .block:nth-child(4) { animation-delay: 150ms; }
+.page-stack.bits-ready > *:nth-child(5) { animation-delay: 190ms; }
+
+@keyframes block-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.985);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+/* Table rows fade in lightly */
+.el-table__body tr {
+  transition: background 160ms ease;
+}
+
+.el-table__row {
+  animation: row-in 380ms var(--ease-out-expo) both;
+}
+
+@keyframes row-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stagger-in > *,
+  .stagger-in.is-on > *,
+  .soft-link,
+  .chip,
+  .btn-primary,
+  .btn-secondary,
+  .page-stack.bits-ready > *,
+  .home.bits-ready > *,
+  .learn.bits-ready > *,
+  .pc.bits-ready > *,
+  .el-table__row {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+  }
+}

@@ -1,0 +1,205 @@
+/* Frosted glass utilities — MiningQwQMusic recipe
+   (css.glass / liquid-glass-effect / frostpane)
+   Chrome: translucent fill + blur(16–22) + saturate + rim + depth
+   Nested panels: inset tint only (no stacked blur)
+*/
+
+/* Floating chrome panels */
+.glass-panel,
+.floating-panel,
+.frost-panel {
+  position: relative;
+  isolation: isolate;
+  border: 0.5px solid var(--glass-stroke);
+  border-radius: var(--radius-xl);
+  background: var(--glass-veil), var(--glass-fill);
+  box-shadow: var(--glass-highlight), var(--glass-shadow-float);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  overflow: hidden;
+}
+
+.glass-panel::before,
+.floating-panel::before,
+.frost-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  background: var(--glass-sheen);
+  opacity: var(--glass-sheen-opacity, 1);
+}
+
+.glass-panel > *,
+.floating-panel > *,
+.frost-panel > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Nested / content surface — no blur stack */
+.glass-inset,
+.section-surface-muted {
+  background: var(--glass-inset);
+  border: 0.5px solid var(--glass-stroke-soft);
+  border-radius: var(--radius-md);
+  box-shadow: var(--glass-highlight-soft);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.hero-display {
+  margin: 0;
+  font-size: var(--text-display);
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  color: var(--ink-strong);
+  font-weight: 650;
+}
+
+.hero-copy {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+.metric-value-soft {
+  color: var(--ink-faint);
+  font-size: 0.8rem;
+}
+
+.bento-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.bento-span-4 { grid-column: span 4; }
+.bento-span-5 { grid-column: span 5; }
+.bento-span-6 { grid-column: span 6; }
+.bento-span-7 { grid-column: span 7; }
+.bento-span-8 { grid-column: span 8; }
+.bento-span-12 { grid-column: span 12; }
+
+.stat-pill-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 11px;
+  background: var(--glass-inset);
+  border: 0.5px solid var(--glass-stroke-soft);
+  border-radius: var(--radius-pill);
+  color: var(--ink-default);
+  font-size: 0.8rem;
+  font-weight: 500;
+  box-shadow: var(--glass-highlight-soft);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.soft-divider {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(16, 32, 24, 0.1), transparent);
+}
+
+.page-stack > .el-card,
+.page-stack > .section-card {
+  transition:
+    transform var(--motion-base) var(--ease-premium),
+    border-color var(--motion-base) var(--ease-premium),
+    box-shadow var(--motion-base) var(--ease-premium),
+    background var(--motion-base) var(--ease-premium);
+}
+
+.page-stack > .el-card:hover,
+.page-stack > .section-card:hover {
+  transform: translateY(-1px);
+  background: var(--glass-inset-elevated);
+  box-shadow: var(--glass-highlight-soft), var(--glass-shadow-soft);
+  border-color: var(--glass-stroke-soft);
+}
+
+/* Nested cards inside pages — inset, no blur */
+.page-stack .linked-banner,
+.page-stack .resource-card,
+.page-stack .progress-card,
+.page-stack .workflow-card,
+.page-stack .workbench-card,
+.page-stack .category-item,
+.page-stack .specialization-item,
+.page-stack .course-chip {
+  border-radius: var(--radius-md);
+  background: var(--glass-inset);
+  border: 0.5px solid var(--glass-stroke-soft);
+  box-shadow: var(--glass-highlight-soft);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition:
+    transform var(--motion-base) var(--ease-premium),
+    border-color var(--motion-base) var(--ease-premium),
+    box-shadow var(--motion-base) var(--ease-premium),
+    background var(--motion-base) var(--ease-premium);
+}
+
+.page-stack .resource-card:hover,
+.page-stack .category-item:hover,
+.page-stack .course-chip:hover {
+  transform: translateY(-1px);
+  background: var(--glass-inset-elevated);
+  border-color: rgba(var(--brand-rgb), 0.2);
+  box-shadow: var(--glass-highlight-soft), var(--glass-shadow-soft);
+}
+
+.page-stack .linked-banner {
+  background: linear-gradient(120deg, var(--brand-soft), var(--glass-inset));
+  border-color: var(--glass-stroke-soft);
+  color: var(--brand-700);
+  box-shadow: var(--glass-highlight-soft);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.page-stack .visual-preview,
+.page-stack .answer-panel,
+.page-stack .subject-row,
+.page-stack .workflow-block {
+  background: var(--glass-inset);
+  border-color: var(--glass-stroke-soft);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+@supports not ((backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px))) {
+  .glass-panel,
+  .floating-panel,
+  .frost-panel {
+    background: var(--surface-strong, rgba(255, 252, 247, 0.94));
+  }
+}
+
+@media (max-width: 980px) {
+  .bento-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .bento-span-4, .bento-span-5, .bento-span-6,
+  .bento-span-7, .bento-span-8 { grid-column: span 6; }
+}
+
+@media (max-width: 760px) {
+  .bento-grid { grid-template-columns: 1fr; }
+  .bento-span-4, .bento-span-5, .bento-span-6,
+  .bento-span-7, .bento-span-8, .bento-span-12 { grid-column: span 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-stack > .el-card:hover,
+  .page-stack > .section-card:hover,
+  .page-stack .resource-card:hover,
+  .page-stack .category-item:hover,
+  .page-stack .course-chip:hover {
+    transform: none;
+  }
+}

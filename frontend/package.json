@@ -1,0 +1,34 @@
+{
+  "name": "smart-learning-frontend",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@element-plus/icons-vue": "^2.3.1",
+    "@vueuse/core": "^14.3.0",
+    "@vueuse/motion": "^3.0.3",
+    "axios": "^1.6.2",
+    "element-plus": "^2.4.4",
+    "gl-matrix": "^3.4.4",
+    "gsap": "^3.15.0",
+    "katex": "^0.16.25",
+    "lenis": "^1.3.25",
+    "marked": "^18.0.5",
+    "matter-js": "^0.20.0",
+    "mermaid": "^11.4.1",
+    "motion-v": "^2.3.0",
+    "ogl": "^1.0.11",
+    "postprocessing": "^6.39.3",
+    "pptxgenjs": "^4.0.1",
+    "three": "^0.184.0",
+    "vue": "^3.3.4",
+    "vue-router": "^4.2.5"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^4.5.0",
+    "vite": "^5.0.5"
+  }
+}

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>智能学习</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      try {
+        var key = 'slp-theme'
+        var allowed = ['parchment', 'ocean', 'forest', 'sakura', 'indigo', 'night']
+        var id = localStorage.getItem(key) || 'parchment'
+        if (allowed.indexOf(id) === -1) id = 'parchment'
+        document.documentElement.setAttribute('data-theme', id)
+        document.documentElement.style.colorScheme = id === 'night' ? 'dark' : 'light'
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'parchment')
+      }
+    })()
+  </script>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
